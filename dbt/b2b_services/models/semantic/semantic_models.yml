@@ -167,6 +167,15 @@ semantic_models:
         non_additive_dimension:
           name: date_day
           window_choice: max
+      - name: open_deal_age_days
+        description: Days each open deal had been open on the day, summed over open deals.
+        agg: sum
+        expr: age_days
+        # A snapshot (one row per open deal per day): at a week or month take
+        # the last day's level, do not add seven days of it up.
+        non_additive_dimension:
+          name: date_day
+          window_choice: max
 
   # ----------------------------------------------------------------------- #
   # Billing

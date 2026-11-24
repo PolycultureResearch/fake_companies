@@ -1,5 +1,6 @@
 -- Daily open-pipeline grid: one row per (deal, day the deal was open).
--- Powers open_deals / open_pipeline_value as true daily snapshots. A deal is
+-- Powers open_deals / open_pipeline_value / open_deal_age_days as true daily
+-- snapshots; age_days is how long the deal had been open that day. A deal is
 -- open from its creation day until the day before it closes (or through the
 -- observed timeline end for still-open deals).
 with bounds as (
@@ -30,7 +31,8 @@ select
     d.industry,
     d.size_tier,
     d.amount,
-    t.date_day
+    t.date_day,
+    date_diff('day', d.created_date, t.date_day) as age_days
 from deals as d
 inner join {{ ref('metricflow_time_spine') }} as t
     on t.date_day >= d.created_date

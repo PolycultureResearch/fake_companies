@@ -1370,7 +1370,7 @@ and of every running total:
 | b2c_saas | `active_subscriptions` | `fct_subscription_days` | `count_distinct`, unchanged | a week's value is "distinct during the week" (weekly series file); C66 accepts it |
 | b2c_saas | `active_users`, `paying_active_users` | `fct_activity_days` | `count_distinct`, unchanged | as above |
 | b2c_saas | `paying_user_days` | `fct_activity_days` | additive | paying user-days, the activity-rate numerator |
-| b2b_services | `open_deals`, `open_pipeline_value` | `fct_deal_days` | snapshot | deals open on the day |
+| b2b_services | `open_deals`, `open_pipeline_value`, `open_deal_age_days` (the `pipeline_age_days` numerator, added 2026-11-24) | `fct_deal_days` | snapshot | deals open on the day, and their summed age |
 | retail_dtc | `customer_base` (cumulative over `new_customers`) | `dim_customers` | measure additive; metric a level | `period_agg: last` |
 | cpg_wholesale | `trade_inventory_build` (cumulative over `net_inventory_units`) | `fct_inventory_flows` | measure additive (flows in and out); metric a level | `period_agg: last` |
 | b2c_saas | `wau` (cumulative, 7-day window) | `fct_activity_days` | trailing window | `period_agg: last`: the week's WAU is the week itself |

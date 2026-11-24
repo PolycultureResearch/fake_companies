@@ -256,6 +256,17 @@ def test_declared_effects_match_what_was_measured():
         b2b
     )
     assert {"sales_cycle_days", "open_deals", "open_pipeline_value"} <= set(b2b)
+    assert {"pipeline_age_days", "open_deal_age_days"} <= set(b2b)
+
+
+def test_slower_cycle_roots_at_a_rate_defined_every_week():
+    """The cycle on wins has no value in a week without a win (the first
+    weeks of a world), and a fitted tree node cannot read one; the cycle
+    measured on the open pipeline has a value whenever a deal is open."""
+    from fake_companies.verticals.base import RootLabel
+
+    b2b = REGISTRY["b2b_services"]
+    assert b2b.root_label("cycle_time_scale") == RootLabel("pipeline_age_days", {})
 
 
 def test_new_metrics_are_declared_where_they_move():

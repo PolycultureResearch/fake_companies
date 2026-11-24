@@ -120,6 +120,25 @@ metrics:
         name: open_pipeline_value
         fill_nulls_with: 0
 
+  - name: open_deal_age_days
+    description: Days each open deal had been open, summed over the deals open on the day
+      (daily snapshot; the numerator of pipeline_age_days).
+    type: simple
+    label: Open Deal Age Days
+    type_params:
+      measure:
+        name: open_deal_age_days
+        fill_nulls_with: 0
+
+  - name: pipeline_age_days
+    description: Mean age in days of the deals open on the day. Defined every day the
+      pipeline holds a deal, unlike sales_cycle_days, which needs a win.
+    type: ratio
+    label: Pipeline Age Days
+    type_params:
+      numerator: open_deal_age_days
+      denominator: open_deals
+
   # --- Billing -------------------------------------------------------------
   - name: invoiced_revenue
     description: Invoice value issued (upfront at signing, balance at delivery).
