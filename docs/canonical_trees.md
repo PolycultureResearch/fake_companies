@@ -89,13 +89,13 @@ industry, source? Is the cycle stretching; are deals stalling (open pipeline
 up) or not arriving (down)? Bookings held but invoicing fell: is delivery
 slipping? Is cash keeping up?
 
-**Shape** (15 nodes, weekly): `leads → qualified_deals → proposals_sent →
+**Shape** (16 nodes, weekly): `leads → qualified_deals → proposals_sent →
 negotiations → deals_won` (learned, lags 0/1/2/1 weeks, priors at the
-configured advance rates); `sales_cycle_days → deals_won`; `bookings =
-deals_won × avg_deal_size`; `leads → deals_lost`; `closed_deals = won +
-lost`; `win_rate = won / closed`; `leads, sales_cycle_days → open_deals →
-open_pipeline_value` (stocks); `bookings → invoiced_revenue →(4 weeks)
-collected_cash`.
+configured advance rates); `bookings = deals_won × avg_deal_size`; `leads →
+deals_lost`; `closed_deals = won + lost`; `win_rate = won / closed`;
+`leads, pipeline_age_days → open_deals → open_pipeline_value` (stocks);
+`bookings → invoiced_revenue →(4 weeks) collected_cash`; and
+`sales_cycle_days` on its own, a diagnostic with no edges.
 
 **Why.** Weekly, because a few deals close a day, none at weekends, each a
 lognormal amount. The funnel is learned with a lag per stage because stage
@@ -106,6 +106,55 @@ open pipeline answers "stall or drought". Invoicing has one lag per parent,
 so the edge carries the 40% invoiced at signing and the delivery balance sits
 in the level: a delivery slowdown shows as an innovation at
 `invoiced_revenue` with bookings unmoved.
+
+**The cycle edges (2026-11-24).** The tree used to have `sales_cycle_days →
+deals_won` and `sales_cycle_days → open_deals`. Two things were wrong with
+that. `sales_cycle_days` is a mean over the deals *won* that week, so it is
+an outcome measured on the wins, not a cause of them or of the open
+pipeline: in `legal_backlog` it moves only once the delayed deals close
+(onset about three weeks in, +15% over the window), after wins have already
+dipped. And it has no value in a week with no win; the pipeline starts
+empty, so a world's first three weeks are such weeks, and Breakdown refuses
+to fit over an undefined period, which refused every fit of `open_deals`
+and `deals_won` whose history reached back to them.
+
+Now:
+
+- `sales_cycle_days` stays, because it is the number a sales team reports,
+  but as a diagnostic with no children. A source node is never fitted, so
+  its undefined weeks cost nothing beyond its own window values.
+- `pipeline_age_days` (new: `open_deal_age_days / open_deals`, the mean days
+  since creation of the deals open at the week's end, both week-end levels)
+  is the cycle time measured on the pipeline. It has a value every week.
+  It feeds `open_deals` beside `leads`, the Little's-law reading
+  (open = arrivals × time open). Fitted on the demo world through
+  2025-05-04: `leads` 0.75 [0.54, 0.97] open deals per weekly lead,
+  `pipeline_age_days` 15.5 [7.5, 22.9] open deals per day of age, both
+  positive as declared, no divergences.
+- `deals_won` has only `negotiations`. A slowdown delays every stage exit,
+  so it reaches wins through the stage counts; after a backlog clears, wins
+  rebound above negotiations while the pipeline is still old, so no cycle
+  measure has a single sign against wins.
+- `cycle_time_scale` (`legal_backlog`) now roots at `pipeline_age_days`
+  (+9.9% over the declared window, onset about five days in, established on
+  three seeds), not `sales_cycle_days`, which has no descendant now and so
+  could not be scored.
+- `avg_deal_size` is unchanged: it is the same kind of rate (over wins,
+  undefined in the same weeks), but it is a factor of the bookings identity,
+  not a learned parent, so it is never fitted. Over a window holding one of
+  those weeks the bookings decomposition is refused, which is correct.
+
+What the age edge does not do: the age *trails* a stall. In the first week
+or two of `legal_backlog` the deals held back are young ones at the lead
+stage, so the age dips (−5%) while open deals rise (+11%), and it peaks
+after the window ends. An RCA of `open_pipeline_value` over the declared
+window on the demo world ranks `open_deals` itself first (0.94),
+`pipeline_age_days` second (0.12): most of the pile-up is the open
+pipeline's own innovation. That is the honest reading of a stock-flow tree
+(the open pipeline rose with arrivals flat), and the age confirms it is
+time, but a scorer that wants the root ranked first will mark the story
+missed at the declared window. The stock and its age also share a
+population, so the edge is an accounting model, not an independent cause.
 
 ## Bristlecone (cpg_wholesale)
 
