@@ -1457,6 +1457,41 @@ version 2 reader can read a version 3 set (it ignores the new keys), and a
 version 3 reader of a version 2 set sees no `root_metrics` and should take
 `[root_metric]`.
 
+### 10.12 A root a tree derives (2026-11-30)
+
+Meridian's tree now declares `open_deals` as a Form R accumulation
+(Breakdown S26): `open_deals[t] = open_deals[t−1]·(1 − h[t]) + leads[t]`,
+with `h = closed_deals[t] / open_deals[t−1]` derived by the engine and added
+to the tree as `deal_exit_rate`. A stall is that rate falling, so
+`cycle_time_scale` roots there: `root_metrics = [deal_exit_rate, open_deals,
+pipeline_age_days]`.
+
+A truth root must be a metric the generator measures, so the dbt project
+gains `deal_exit_rate = closed_deals / deal_days_at_risk`, where
+`deal_days_at_risk` counts the deals open at the start of each day
+(`fct_deal_days` bucketed by `opening_day = date_day + 1`; additive). At day
+grain it is exactly the engine's `h`. Over a week or a window it is exits
+per open deal-day, a ratio of sums (`matches_metricflow_week` true), not the
+engine's `Σ closes / Σ week-start open`; levels differ by about seven times,
+relative changes over the declared window by under 0.6 points on the three
+seeds (−31.6/−32.0/−34.1% against −32.1/−32.6/−33.9%). Compare the two by
+relative change only. The opening level is measured, not implied from the
+identity, so a dq fault that breaks the identity is not hidden inside it.
+
+**Names across the two repos.** The truth names the metric, and the tree
+derives a node of the same name. The tree must not bind `deal_exit_rate` as
+a `source` (Breakdown refuses an exit-rate name that collides with a
+declared metric), and Breakdown's eval runner maps a root metric no node
+serves onto a node carrying its name, so the pair needs no bindings entry.
+The coupling is the name; a tree that names its exit rate otherwise would
+need the runner to follow `exit_rate_of`.
+
+Measured on the three-seed set: `deal_exit_rate` −30.6/−30.9/−33.4% over
+the window (`rel_change`), onset one day before `pipeline_age_days`, every
+root confirmed; under the demand anomalies it is open (−4% to +2%); under
+`stage_events_sync_gap` it falls 53% while `open_deals` does not move,
+which is the broken identity.
+
 ---
 
 *This document is written and maintained by an AI agent (Claude), with human oversight.*
