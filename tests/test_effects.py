@@ -199,6 +199,24 @@ def test_ground_truth_fields_sort_declared_metrics():
 
     silent = ground_truth_fields(summary, [], "quiet", None)
     assert silent["root_metric_confirmed"] is False
+    assert silent["root_metrics_confirmed"] == {"quiet": False}  # one root by default
+
+    # Several acceptable roots: each judged at the root slice by the same rule,
+    # in declared order; one with no row there is null, not refuted.
+    several = ground_truth_fields(
+        summary, [], "total_moves", None, ["total_moves", "quiet", "not_computed"]
+    )
+    assert several["root_metric_confirmed"] is True
+    assert list(several["root_metrics_confirmed"].items()) == [
+        ("total_moves", True),
+        ("quiet", False),
+        ("not_computed", None),
+    ]
+    # Alternates share the root slice: a metric with no row there is null.
+    sliced = ground_truth_fields(
+        summary, [], "slice_moves", {"channel": "paid"}, ["slice_moves", "quiet"]
+    )
+    assert sliced["root_metrics_confirmed"] == {"slice_moves": True, "quiet": None}
 
 
 def test_cross_seed_summary():
@@ -400,6 +418,7 @@ def test_root_effect_has_the_declared_sign_and_size(name, smoke_sets):
         truth = _truth(out, world)
         if truth["kind"] != "rate":
             assert truth["root_metric"] is None and "root_effect" not in truth
+            assert truth["root_metrics"] is None and "root_metrics_confirmed" not in truth
             assert truth["measured_effects"], "dq anomalies are measured too"
             # ...and the record says plainly which metrics moved, if any.
             assert truth["metrics_moved"] == sorted(
@@ -409,6 +428,10 @@ def test_root_effect_has_the_declared_sign_and_size(name, smoke_sets):
             continue
         root = truth["root_effect"]
         assert truth["root_metric_confirmed"] is True, (world.id, root)
+        # Schema 3: the primary heads the acceptable roots and is judged alike.
+        assert truth["root_metrics"][0] == truth["root_metric"]
+        assert list(truth["root_metrics_confirmed"]) == truth["root_metrics"]
+        assert truth["root_metrics_confirmed"][truth["root_metric"]] is True
         declared = truth["magnitude"] - 1.0
         assert np.sign(root["rel_change"]) == np.sign(declared), (world.id, root)
         assert abs(root["rel_change"] - declared) < 0.25, (world.id, root["rel_change"], declared)

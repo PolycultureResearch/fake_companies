@@ -255,6 +255,9 @@ case a price-volume tree exists to catch.
   `bindings/alpenglow_tree.yml` belongs to its own benchmark tree, not this
   one. The canonical White Cube tree is the runner's demo tree with another
   provider block, so its scores carry over (the tree hash differs).
+- **Read `root_metrics`** (schema 3, spec §10.11): an anomaly may have
+  several acceptable roots, primary first; a tree that names any of them at
+  the root slice has found it. Meridian's `legal_backlog` is the first.
 - **Read `root_metric_mix`** the way it reads `root_metric_rate`: when the
   ratio it names is a non-formula node, the truth is that node
   (`on_tree_mix`). Checked against the runner's own `map_root` with the

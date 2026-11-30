@@ -66,7 +66,11 @@ from .output.manifest import TOOL_VERSION
 #    ``verdict_10pct`` and ``seeds_to_establish[_10pct]``; ``weekly_series``
 #    and ``metrics[].has_weekly_series``; retail ``discounted_orders`` and
 #    ``customer_base``, wholesale ``trade_inventory_build``.
-SCHEMA_VERSION = 2
+# 3  2026-11-30: ground truth names several acceptable roots: ``root_metrics``
+#    (primary first, ``root_metrics[0] == root_metric``) and, in a single
+#    world, ``root_metrics_confirmed``. Every version 2 field is unchanged in
+#    name and meaning, so a version 2 reader can read a version 3 set.
+SCHEMA_VERSION = 3
 MANIFEST_NAME = "worlds.json"
 WorldKind = Literal["null", "single", "story"]
 WorldFormat = Literal["duckdb", "parquet"]
@@ -551,7 +555,11 @@ def _build_group(job: dict[str, Any]) -> dict[str, Any]:
                 summary_rel = (rel_dir / f"{plan.stem}.effects_summary.parquet").as_posix()
                 _write_twin_summary(summary, out_dir / summary_rel)
                 fields = ground_truth_fields(
-                    summary, record.affected_metrics, record.root_metric, record.root_slice
+                    summary,
+                    record.affected_metrics,
+                    record.root_metric,
+                    record.root_slice,
+                    record.root_metrics,
                 )
                 result.ground_truth[0] = record.model_copy(update=fields)
                 effects_rel = (rel_dir / f"{plan.stem}.effects.parquet").as_posix()

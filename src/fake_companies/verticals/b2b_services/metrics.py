@@ -84,7 +84,10 @@ _DRIVER_METRICS: list[tuple[str, list[str]]] = [
 # names falls back to deals_won, the end of the funnel. A slower cycle roots at
 # pipeline_age_days, the cycle time measured on the open pipeline: it has a
 # value every week, where sales_cycle_days (over the week's wins) has none in
-# a week without a win and moves weeks later.
+# a week without a win and moves weeks later. open_deals is an acceptable
+# root too: a stall piles deals up at once (+11% over the window) while their
+# mean age first dips (the held deals are young), so a tree may rightly name
+# the pile-up before the age.
 _STAGE_SEGMENT = {"source": "source", "industry": "industry", "size_tier": "size_tier"}
 _ROOTS: list[RootRule] = [
     ("leads.", "leads", "source", {}),
@@ -94,7 +97,7 @@ _ROOTS: list[RootRule] = [
     ("stage_conversion.negotiation", "deals_won", None, _STAGE_SEGMENT),
     ("stage_conversion.", "deals_won", None, _STAGE_SEGMENT),
     ("deal_size", "avg_deal_size", None, {}),
-    ("cycle_time_scale", "pipeline_age_days", None, {}),
+    ("cycle_time_scale", ("pipeline_age_days", "open_deals"), None, {}),
     ("delivery_time_scale", "invoiced_revenue", None, {}),
 ]
 
