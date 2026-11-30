@@ -25,7 +25,15 @@ from fake_companies.semantic import SemanticLayer
 from fake_companies.verticals import get_vertical
 
 ROOT = Path(__file__).resolve().parents[2]
-METRICS = ["open_deals", "leads", "closed_deals", "deals_won", "deals_lost"]
+METRICS = [
+    "open_deals",
+    "leads",
+    "closed_deals",
+    "deals_won",
+    "deals_lost",
+    "deal_days_at_risk",
+    "deal_exit_rate",
+]
 
 
 def test_open_deals_accumulate_leads_less_closes_exactly():
@@ -54,6 +62,13 @@ def test_open_deals_accumulate_leads_less_closes_exactly():
     assert day["open_deals"].iloc[0] == day["leads"].iloc[0] - day["closed_deals"].iloc[0]
     daily = day["open_deals"].diff() - (day["leads"] - day["closed_deals"])
     assert (daily.iloc[1:] == 0).all(), daily[daily != 0]
+    # The exit rate's denominator is yesterday's open deals, measured (not
+    # implied by the identity), and the rate is closes over it: the hazard
+    # Breakdown derives for the Form R stock, by the same name.
+    assert day["deal_days_at_risk"].iloc[0] == 0
+    assert (day["deal_days_at_risk"].iloc[1:] == day["open_deals"].shift(1).iloc[1:]).all()
+    implied = day["closed_deals"] / day["open_deals"].shift(1)
+    assert (day["deal_exit_rate"] - implied).abs().iloc[1:].max() < 1e-12
 
     # At week grain (stock: the week's last day; flows: the week's sum).
     week = pd.DataFrame(

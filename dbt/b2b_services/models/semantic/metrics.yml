@@ -139,6 +139,29 @@ metrics:
       numerator: open_deal_age_days
       denominator: open_deals
 
+  - name: deal_days_at_risk
+    description: Deals open at the start of each day (the previous day's open deals),
+      summed over the days. On one day it is the opening open pipeline; over a week,
+      the deal-days at risk of closing (the deal_exit_rate denominator).
+    type: simple
+    label: Deal Days At Risk
+    type_params:
+      measure:
+        name: deal_days_at_risk
+        fill_nulls_with: 0
+
+  - name: deal_exit_rate
+    description: Deals closed either way over the deals open at the start of the day,
+      the open pipeline's exit rate (closed_deals[t] / open_deals[t-1] at day grain).
+      Over a week or a window it is exits per deal-day open, a hazard. A stall
+      shows here first, before the pipeline's age climbs. Undefined on a day that
+      opens with no deal open.
+    type: ratio
+    label: Deal Exit Rate
+    type_params:
+      numerator: closed_deals
+      denominator: deal_days_at_risk
+
   # --- Billing -------------------------------------------------------------
   - name: invoiced_revenue
     description: Invoice value issued (upfront at signing, balance at delivery).

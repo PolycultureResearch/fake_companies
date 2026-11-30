@@ -277,20 +277,31 @@ def test_declared_effects_match_what_was_measured():
     )
     assert {"sales_cycle_days", "open_deals", "open_pipeline_value"} <= set(b2b)
     assert {"pipeline_age_days", "open_deal_age_days"} <= set(b2b)
+    assert {"deal_exit_rate", "closed_deals", "deal_days_at_risk"} <= set(b2b)
 
 
-def test_slower_cycle_roots_at_a_rate_defined_every_week():
-    """The cycle on wins has no value in a week without a win (the first
-    weeks of a world), and a fitted tree node cannot read one; the cycle
-    measured on the open pipeline has a value whenever a deal is open."""
+def test_slower_cycle_roots_at_the_pipeline_exit_rate():
+    """A stall is deals leaving the open pipeline more slowly, so it roots at
+    the exit rate, which moves in its first week. The name is the node
+    Breakdown derives for open_deals' Form R identity, so the canonical tree
+    carries it. The pile-up and the pipeline's age are right answers for a
+    tree without the rate; the cycle on wins is not (no value in a week
+    without a win, and it moves weeks later)."""
+    from fake_companies.semantic import SemanticLayer
     from fake_companies.verticals.base import RootLabel
 
     b2b = REGISTRY["b2b_services"]
     label = b2b.root_label("cycle_time_scale")
-    assert label == RootLabel("pipeline_age_days", {}, alternates=("open_deals",))
-    # open_deals is acceptable too: it moves first (the pile-up), while the
-    # age dips before it climbs.
-    assert label.metrics == ["pipeline_age_days", "open_deals"]
+    assert label == RootLabel("deal_exit_rate", {}, alternates=("open_deals", "pipeline_age_days"))
+    assert label.metrics == ["deal_exit_rate", "open_deals", "pipeline_age_days"]
+    # closed_deals[t] / open_deals[t-1]: the opening level is its own measure,
+    # additive, so a week's value is exits per deal-day open.
+    layer = SemanticLayer.for_vertical(b2b)
+    rate = layer.metrics["deal_exit_rate"]
+    assert rate.kind == "ratio"
+    assert rate.inputs == {"num": "closed_deals", "den": "deal_days_at_risk"}
+    assert layer.time_aggregation("deal_exit_rate") == "ratio_of_sums"
+    assert layer.matches_metricflow_week("deal_exit_rate")
 
 
 def test_new_metrics_are_declared_where_they_move():

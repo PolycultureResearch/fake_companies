@@ -260,8 +260,10 @@ bytes, whichever other worlds are in the set.
   Every `generate` run writes these too.
 - `root_metrics` (schema 3): every metric that is a right answer for the root,
   primary first (`root_metrics[0]` is `root_metric`), all at the same slice.
-  Usually one; Meridian's cycle slowdown names `pipeline_age_days` and
-  `open_deals`, because a stall piles deals up before their age climbs.
+  Usually one; Meridian's cycle slowdown names `deal_exit_rate` (the open
+  pipeline's exit rate, which falls in the stall's first week), then
+  `open_deals` and `pipeline_age_days`, because a stall piles deals up
+  before their age climbs.
   Every `generate` run writes it.
 - `measured_effects`: per metric, read off the difference between this world
   and its null twin: `rel_change` over the declared window, `noise_floor`,

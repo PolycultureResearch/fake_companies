@@ -1375,6 +1375,7 @@ and of every running total:
 | b2c_saas | `active_users`, `paying_active_users` | `fct_activity_days` | `count_distinct`, unchanged | as above |
 | b2c_saas | `paying_user_days` | `fct_activity_days` | additive | paying user-days, the activity-rate numerator |
 | b2b_services | `open_deals`, `open_pipeline_value`, `open_deal_age_days` (the `pipeline_age_days` numerator, added 2026-11-24) | `fct_deal_days` | snapshot | deals open on the day, and their summed age |
+| b2b_services | `deal_days_at_risk` (the `deal_exit_rate` denominator, added 2026-11-30) | `fct_deal_days`, by `opening_day` | additive | deals open at the start of the day; over a week, deal-days open to close |
 | retail_dtc | `customer_base` (cumulative over `new_customers`) | `dim_customers` | measure additive; metric a level | `period_agg: last` |
 | cpg_wholesale | `trade_inventory_build` (cumulative over `net_inventory_units`) | `fct_inventory_flows` | measure additive (flows in and out); metric a level | `period_agg: last` |
 | b2c_saas | `wau` (cumulative, 7-day window) | `fct_activity_days` | trailing window | `period_agg: last`: the week's WAU is the week itself |
@@ -1441,7 +1442,8 @@ stall show up"; a truth that names one marks the other wrong.
 
 **Declaring it.** A vertical's root table (`_ROOTS` in `metrics.py`) may put
 a tuple in the metric slot, primary first:
-`("cycle_time_scale", ("pipeline_age_days", "open_deals"), None, {})`. The
+`("cycle_time_scale", ("deal_exit_rate", "open_deals", "pipeline_age_days"), None, {})`
+(since 2026-11-30; it was `("pipeline_age_days", "open_deals")`, see §10.12). The
 conformance test requires every alternate to be a defined metric the root
 slice can address, and to be in the driver's affected metrics.
 

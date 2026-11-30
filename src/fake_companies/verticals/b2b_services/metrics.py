@@ -56,9 +56,14 @@ _DRIVER_METRICS: list[tuple[str, list[str]]] = [
     # invoiced_revenue -13%) while open deals pile up and age (pipeline age
     # +10% over the window, onset about five days in; the cycle on wins +15%,
     # onset about three weeks in, because it is measured on the late closes).
+    # First of all, the open pipeline's exit rate (closes over the deals open
+    # to close) falls: -17% to -20% in the stall's first week, in every seed.
     (
         "cycle_time_scale",
         [
+            "deal_exit_rate",
+            "closed_deals",
+            "deal_days_at_risk",
             "pipeline_age_days",
             "open_deal_age_days",
             "sales_cycle_days",
@@ -82,12 +87,17 @@ _DRIVER_METRICS: list[tuple[str, list[str]]] = [
 # builder honors (only the stage gates read a segment). A stage gate roots at
 # the count of deals reaching the *next* stage; a scenario with other stage
 # names falls back to deals_won, the end of the funnel. A slower cycle roots at
-# pipeline_age_days, the cycle time measured on the open pipeline: it has a
-# value every week, where sales_cycle_days (over the week's wins) has none in
-# a week without a win and moves weeks later. open_deals is an acceptable
-# root too: a stall piles deals up at once (+11% over the window) while their
-# mean age first dips (the held deals are young), so a tree may rightly name
-# the pile-up before the age.
+# deal_exit_rate, the share of the open pipeline that closes (closed_deals over
+# the deals open at the start of the day): a stall is deals leaving more
+# slowly, and the exit rate moves in the stall's first week in every seed.
+# Its name is the node Breakdown derives for a Form R stock
+# (`accumulates: {exit_rate: deal_exit_rate}` on open_deals), so a tree that
+# declares the identity carries the root by name. Two alternates are right
+# answers for a tree that does not: open_deals, which piles up at once (+11%
+# over the window), and pipeline_age_days, the cycle time measured on the
+# pipeline, which first dips (the deals held back are young) and then climbs.
+# sales_cycle_days (over the week's wins) is not one: it has no value in a
+# week without a win and moves weeks later.
 _STAGE_SEGMENT = {"source": "source", "industry": "industry", "size_tier": "size_tier"}
 _ROOTS: list[RootRule] = [
     ("leads.", "leads", "source", {}),
@@ -97,7 +107,7 @@ _ROOTS: list[RootRule] = [
     ("stage_conversion.negotiation", "deals_won", None, _STAGE_SEGMENT),
     ("stage_conversion.", "deals_won", None, _STAGE_SEGMENT),
     ("deal_size", "avg_deal_size", None, {}),
-    ("cycle_time_scale", ("pipeline_age_days", "open_deals"), None, {}),
+    ("cycle_time_scale", ("deal_exit_rate", "open_deals", "pipeline_age_days"), None, {}),
     ("delivery_time_scale", "invoiced_revenue", None, {}),
 ]
 
