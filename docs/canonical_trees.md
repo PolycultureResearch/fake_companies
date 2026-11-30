@@ -138,7 +138,9 @@ Now:
 - `cycle_time_scale` (`legal_backlog`) now roots at `pipeline_age_days`
   (+9.9% over the declared window, onset about five days in, established on
   three seeds), not `sales_cycle_days`, which has no descendant now and so
-  could not be scored.
+  could not be scored. Since schema 3 its truth names two acceptable roots,
+  `[pipeline_age_days, open_deals]` (spec §10.11); the list is expected to
+  change when `open_deals` is rebuilt on an exit-rate identity (below).
 - `avg_deal_size` is unchanged: it is the same kind of rate (over wins,
   undefined in the same weeks), but it is a factor of the bookings identity,
   not a learned parent, so it is never fitted. Over a window holding one of
@@ -155,6 +157,47 @@ pipeline's own innovation. That is the honest reading of a stock-flow tree
 time, but a scorer that wants the root ranked first will mark the story
 missed at the declared window. The stock and its age also share a
 population, so the edge is an accounting model, not an independent cause.
+
+**The age, week by week (2026-11-30).** Relative to the null twin, three
+seeds (0/1/2), week 0 = 2025-05-05..11, the stall is weeks 0–5:
+
+| Week | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `pipeline_age_days` % | −5.0/−4.7/−5.5 | −1.9/+0.3/−3.7 | +3/+4/+1 | +9/+13/+9 | +19/+16/+21 | +27/+27/+32 | +31/+45/+43 | +41/+54/+48 | +41/+45/+40 | +44/+43/+36 | +34/+36/+28 | +26/+29/+24 |
+| `open_deals` % | +11/+11/+10 | +25/+22/+20 | +37/+33/+29 | +35/+47/+34 | +52/+52/+58 | +50/+52/+61 | +44/+55/+52 | +34/+36/+36 | +27/+25/+26 | +20/+20/+17 | +12/+14/+11 | +8/+8/+8 |
+| exit rate % | −17/−18/−20 | −32/−27/−26 | −35/−33/−34 | −25/−39/−31 | −45/−37/−46 | −34/−36/−40 | −25/−33/−24 | −19/−19/−20 | −15/−12/−13 | −14/−13/−8 | −5/−8/−6 | −4/−5/−5 |
+
+The dip in the age is in every seed. The +9.9% of `f389943` is the mean of
+the daily values over the window; Σ age / Σ open deals over its six week ends
+(Breakdown's window value for this rate) is +10.4%, and the window's last
+day is +28% (`rel_change_aggregated`). They average different stretches of a
+path that starts negative, so they agree.
+
+**The stock identity closes exactly.** Every deal enters as a lead and
+leaves by a close, so
+
+    open_deals[t] − open_deals[t−1] = leads[t] − closed_deals[t]
+    closed_deals = deals_won + deals_lost
+
+with zero residual on every day and every week (W-SUN, open deals at the
+week's last day, flows summed) of the three-seed null worlds and of every
+rate-anomaly single, `legal_backlog` included; on the demo world's
+MetricFlow week grain it closes in 95 of 105 weeks.
+`tests/b2b_services/test_stock_identity.py` holds it. The inflow is `leads`
+(deals created, by creation date, from `fct_deals`) and the exits are
+`closed_deals` (closed-won and closed-lost stage events, by event date,
+from `fct_stage_events`), both already flow metrics; no new metric is
+needed. The data-quality anomalies break it, which is their signature:
+`deals_closed_at_nulls` (a deal with no close date stays open, residual up
+to +61 a week for about ten weeks) and `stage_events_sync_gap` (the closes
+vanish for a week, residual +163 to +194); those are the ten demo weeks.
+
+The realized **exit rate**, `closed_deals[t] / open_deals[t−1]` (the hazard
+of an exit-rate identity, S[t] = S[t−1]·(1 − h[t]) + leads[t]), is about
+0.6 a week in a null world and is where `legal_backlog` shows first: −17%
+to −20% in week 0, −25% to −46% through the stall, back within 5% by week
+11, in every seed (table above). It is the planned root of this story once
+the tree declares the identity on `open_deals`.
 
 ## Bristlecone (cpg_wholesale)
 
