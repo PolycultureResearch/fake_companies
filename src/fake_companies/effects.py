@@ -595,6 +595,7 @@ def ground_truth_fields(
     affected_metrics: list[str],
     root_metric: str | None,
     root_slice: dict[str, str] | None,
+    root_metrics: list[str] | None = None,
 ) -> dict[str, Any]:
     """The measured fields of one anomaly's ground-truth record.
 
@@ -609,6 +610,8 @@ def ground_truth_fields(
       in this twin: not proof that the generator left it alone).
     - ``root_effect`` / ``root_metric_confirmed``: the root metric at the root
       slice, and whether it moved.
+    - ``root_metrics_confirmed``: the same verdict for every acceptable root
+      (``root_metrics``, primary first; ``[root_metric]`` when not given).
     """
     totals = summary[summary["dimension"].isna()]
     measured = {row["metric"]: _stats(row) for _, row in totals.iterrows()}
@@ -642,6 +645,11 @@ def ground_truth_fields(
         row = _slice_row(summary, root_metric, where)
         out["root_effect"] = None if row is None else _stats(row)
         out["root_metric_confirmed"] = None if row is None else bool(row["moved"])
+        confirmed_roots: dict[str, bool | None] = {}
+        for metric in root_metrics or [root_metric]:
+            alt = _slice_row(summary, metric, where)
+            confirmed_roots[metric] = None if alt is None else bool(alt["moved"])
+        out["root_metrics_confirmed"] = confirmed_roots
     return out
 
 

@@ -241,10 +241,10 @@ for single, null in ws.twins():                # (single world, its null twin)
 summary = pd.read_parquet(f"{root}/{ws.effects_summary}")
 ```
 
-`worlds.json` → `schema_version` says which contract built the set (2 since
-2026-11-20; the spec's §10.4 lists what each version holds). Ask for the one
+`worlds.json` → `schema_version` says which contract built the set (3 since
+2026-11-30; the spec's §10.4 lists what each version holds). Ask for the one
 you need and an older set is refused before anything is read:
-`load_world_set(root, min_version=2)` raises `UnsupportedWorldSet`.
+`load_world_set(root, min_version=3)` raises `UnsupportedWorldSet`.
 
 World ids are `<slug>.<regime>.s<seed>.<null | only.<anomaly> | story>`. The
 same config, seed, regime and anomaly always give the same id and the same
@@ -258,6 +258,13 @@ bytes, whichever other worlds are in the set.
   `paid_search,mobile`. `worlds.json` → `metrics[].dimensions` maps each
   dimension to its MetricFlow group-by id (`channel` → `session__channel`).
   Every `generate` run writes these too.
+- `root_metrics` (schema 3): every metric that is a right answer for the root,
+  primary first (`root_metrics[0]` is `root_metric`), all at the same slice.
+  Usually one; Meridian's cycle slowdown names `deal_exit_rate` (the open
+  pipeline's exit rate, which falls in the stall's first week), then
+  `open_deals` and `pipeline_age_days`, because a stall piles deals up
+  before their age climbs.
+  Every `generate` run writes it.
 - `measured_effects`: per metric, read off the difference between this world
   and its null twin: `rel_change` over the declared window, `noise_floor`,
   `first_diff` (the first day the twins differ at all), `onset` / `offset`
@@ -273,6 +280,9 @@ bytes, whichever other worlds are in the set.
   truth is in `affected_signals`.
 - `root_effect` and `root_metric_confirmed`: the same for the root metric at
   the root slice.
+- `root_metrics_confirmed` (schema 3): for each of `root_metrics`, whether it
+  moved at the root slice (null: not computed), so a declared root that did
+  not move is visible.
 - `declared_affected_metrics_confirmed`: each of `affected_metrics` under
   `moved`, `moved_in_slice_only` or `not_detected`.
 

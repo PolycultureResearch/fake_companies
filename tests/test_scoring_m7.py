@@ -119,3 +119,36 @@ def test_root_metric_is_a_scoring_label(tmp_path):
     assert recall("units") == 1.0
     assert recall("aov") == 1.0  # a total that does move
     assert recall("orders") == 0.0
+
+
+def test_every_acceptable_root_is_a_scoring_label(tmp_path):
+    """Schema 3: a detector that flags any of ``root_metrics`` has found the
+    anomaly, as one flagging ``root_metric`` has."""
+    import datetime as dt
+
+    truth = tmp_path / "ground_truth.json"
+    truth.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "stall",
+                    "target": "cycle_time_scale",
+                    "start": "2025-03-01",
+                    "end": "2025-03-21",
+                    "affected_metrics": [],
+                    "root_metric": "pipeline_age_days",
+                    "root_metrics": ["pipeline_age_days", "open_deals"],
+                }
+            ]
+        )
+    )
+
+    def recall(metric: str) -> float:
+        ev = tmp_path / f"{metric}.json"
+        day = dt.date(2025, 3, 2).isoformat()
+        ev.write_text(json.dumps([{"detected_at": day, "metric": metric}]))
+        return score_events(truth, ev, tolerance_days=3)["recall"]
+
+    assert recall("pipeline_age_days") == 1.0
+    assert recall("open_deals") == 1.0
+    assert recall("bookings") == 0.0

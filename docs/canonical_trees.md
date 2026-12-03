@@ -1,6 +1,6 @@
 # Canonical Breakdown trees
 
-**Status:** 2026-11-20. Eval-worlds spec §5 item 2. One tree per company in
+**Status:** 2026-11-20; Meridian's open pipeline rebuilt 2026-11-30. Eval-worlds spec §5 item 2. One tree per company in
 `examples/breakdown_<company>_tree.yml`, the trees Breakdown's evaluation
 scores against (Breakdown `knowledge/evaluation_spec.md` §4.3). This note says
 what each tree is for, why it has its shape, which scenarios the world sets
@@ -89,23 +89,241 @@ industry, source? Is the cycle stretching; are deals stalling (open pipeline
 up) or not arriving (down)? Bookings held but invoicing fell: is delivery
 slipping? Is cash keeping up?
 
-**Shape** (15 nodes, weekly): `leads → qualified_deals → proposals_sent →
-negotiations → deals_won` (learned, lags 0/1/2/1 weeks, priors at the
-configured advance rates); `sales_cycle_days → deals_won`; `bookings =
+**Shape** (16 declared nodes plus the derived exit rate, weekly): `leads →
+qualified_deals → proposals_sent → negotiations → deals_won` (learned, lags
+0/1/2/1 weeks, priors at the configured advance rates); `bookings =
 deals_won × avg_deal_size`; `leads → deals_lost`; `closed_deals = won +
-lost`; `win_rate = won / closed`; `leads, sales_cycle_days → open_deals →
-open_pipeline_value` (stocks); `bookings → invoiced_revenue →(4 weeks)
-collected_cash`.
+lost`; `win_rate = won / closed`; `open_deals` accumulates `leads` and
+drains at `deal_exit_rate` (Form R, derived from `closed_deals`, below);
+`open_deals → open_pipeline_value`; `bookings → invoiced_revenue →(4
+weeks) collected_cash`; and two diagnostics with no edges,
+`sales_cycle_days` and `pipeline_age_days`.
 
 **Why.** Weekly, because a few deals close a day, none at weekends, each a
 lognormal amount. The funnel is learned with a lag per stage because stage
 entries are dated by event and a stage takes days to weeks; the coefficients
 are the stage conversion rates. Win rate is a close-date ratio (a lead
 drought briefly raises it), so it is a sink to read beside the funnel. The
-open pipeline answers "stall or drought". Invoicing has one lag per parent,
+open pipeline answers "stall or drought", and since 2026-11-30 it says
+which by its identity (below). Invoicing has one lag per parent,
 so the edge carries the 40% invoiced at signing and the delivery balance sits
 in the level: a delivery slowdown shows as an innovation at
 `invoiced_revenue` with bookings unmoved.
+
+**The cycle edges (2026-11-24).** The tree used to have `sales_cycle_days →
+deals_won` and `sales_cycle_days → open_deals`. Two things were wrong with
+that. `sales_cycle_days` is a mean over the deals *won* that week, so it is
+an outcome measured on the wins, not a cause of them or of the open
+pipeline: in `legal_backlog` it moves only once the delayed deals close
+(onset about three weeks in, +15% over the window), after wins have already
+dipped. And it has no value in a week with no win; the pipeline starts
+empty, so a world's first three weeks are such weeks, and Breakdown refuses
+to fit over an undefined period, which refused every fit of `open_deals`
+and `deals_won` whose history reached back to them.
+
+Now:
+
+- `sales_cycle_days` stays, because it is the number a sales team reports,
+  but as a diagnostic with no children. A source node is never fitted, so
+  its undefined weeks cost nothing beyond its own window values.
+- `pipeline_age_days` (new: `open_deal_age_days / open_deals`, the mean days
+  since creation of the deals open at the week's end, both week-end levels)
+  is the cycle time measured on the pipeline. It has a value every week.
+  It fed `open_deals` beside `leads`, the Little's-law reading
+  (open = arrivals × time open), until the identity below replaced the
+  edge on 2026-11-30. Fitted on the demo world through
+  2025-05-04: `leads` 0.75 [0.54, 0.97] open deals per weekly lead,
+  `pipeline_age_days` 15.5 [7.5, 22.9] open deals per day of age, both
+  positive as declared, no divergences.
+- `deals_won` has only `negotiations`. A slowdown delays every stage exit,
+  so it reaches wins through the stage counts; after a backlog clears, wins
+  rebound above negotiations while the pipeline is still old, so no cycle
+  measure has a single sign against wins.
+- `cycle_time_scale` (`legal_backlog`) then rooted at `pipeline_age_days`
+  (+9.9% over the declared window, onset about five days in, established on
+  three seeds), not `sales_cycle_days`, which has no descendant now and so
+  could not be scored. Since schema 3 its truth names two acceptable roots,
+  `[pipeline_age_days, open_deals]` (spec §10.11). Since 2026-11-30 it is
+  `[deal_exit_rate, open_deals, pipeline_age_days]` (below).
+- `avg_deal_size` is unchanged: it is the same kind of rate (over wins,
+  undefined in the same weeks), but it is a factor of the bookings identity,
+  not a learned parent, so it is never fitted. Over a window holding one of
+  those weeks the bookings decomposition is refused, which is correct.
+
+What the age edge did not do (the reason it is gone): the age *trails* a stall. In the first week
+or two of `legal_backlog` the deals held back are young ones at the lead
+stage, so the age dips (−5%) while open deals rise (+11%), and it peaks
+after the window ends. An RCA of `open_pipeline_value` over the declared
+window on the demo world ranks `open_deals` itself first (0.94),
+`pipeline_age_days` second (0.12): most of the pile-up is the open
+pipeline's own innovation. That is the honest reading of a stock-flow tree
+(the open pipeline rose with arrivals flat), and the age confirms it is
+time, but a scorer that wants the root ranked first will mark the story
+missed at the declared window. The stock and its age also share a
+population, so the edge is an accounting model, not an independent cause.
+
+**The age, week by week (2026-11-30).** Relative to the null twin, three
+seeds (0/1/2), week 0 = 2025-05-05..11, the stall is weeks 0–5:
+
+| Week | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `pipeline_age_days` % | −5.0/−4.7/−5.5 | −1.9/+0.3/−3.7 | +3/+4/+1 | +9/+13/+9 | +19/+16/+21 | +27/+27/+32 | +31/+45/+43 | +41/+54/+48 | +41/+45/+40 | +44/+43/+36 | +34/+36/+28 | +26/+29/+24 |
+| `open_deals` % | +11/+11/+10 | +25/+22/+20 | +37/+33/+29 | +35/+47/+34 | +52/+52/+58 | +50/+52/+61 | +44/+55/+52 | +34/+36/+36 | +27/+25/+26 | +20/+20/+17 | +12/+14/+11 | +8/+8/+8 |
+| exit rate % | −17/−18/−20 | −32/−27/−26 | −35/−33/−34 | −25/−39/−31 | −45/−37/−46 | −34/−36/−40 | −25/−33/−24 | −19/−19/−20 | −15/−12/−13 | −14/−13/−8 | −5/−8/−6 | −4/−5/−5 |
+
+The dip in the age is in every seed. The +9.9% of `f389943` is the mean of
+the daily values over the window; Σ age / Σ open deals over its six week ends
+(Breakdown's window value for this rate) is +10.4%, and the window's last
+day is +28% (`rel_change_aggregated`). They average different stretches of a
+path that starts negative, so they agree.
+
+**The stock identity closes exactly.** Every deal enters as a lead and
+leaves by a close, so
+
+    open_deals[t] − open_deals[t−1] = leads[t] − closed_deals[t]
+    closed_deals = deals_won + deals_lost
+
+with zero residual on every day and every week (W-SUN, open deals at the
+week's last day, flows summed) of the three-seed null worlds and of every
+rate-anomaly single, `legal_backlog` included; on the demo world's
+MetricFlow week grain it closes in 95 of 105 weeks.
+`tests/b2b_services/test_stock_identity.py` holds it. The inflow is `leads`
+(deals created, by creation date, from `fct_deals`) and the exits are
+`closed_deals` (closed-won and closed-lost stage events, by event date,
+from `fct_stage_events`), both already flow metrics; no new metric is
+needed. The data-quality anomalies break it, which is their signature:
+`deals_closed_at_nulls` (a deal with no close date stays open, residual up
+to +61 a week for about ten weeks) and `stage_events_sync_gap` (the closes
+vanish for a week, residual +163 to +194); those are the ten demo weeks.
+
+The realized **exit rate**, `closed_deals[t] / open_deals[t−1]` (the hazard
+of an exit-rate identity, S[t] = S[t−1]·(1 − h[t]) + leads[t]), is about
+0.6 a week in a null world and is where `legal_backlog` shows first: −17%
+to −20% in week 0, −25% to −46% through the stall, back within 5% by week
+11, in every seed (table above). It is the root of this story since the tree
+declares the identity on `open_deals` (next).
+
+**The open pipeline as an identity (2026-11-30).** Breakdown's S26 lets a
+stock declare that it changes only through its flows (`accumulates:`), and
+the tree now does.
+
+Before:
+
+```yaml
+- name: open_deals
+  kind: stock
+  parents: [leads, pipeline_age_days]
+  expected_signs: { leads: positive, pipeline_age_days: positive }
+  trend: { type: linear, sigma: 0.2 }
+```
+
+After:
+
+```yaml
+- name: open_deals
+  kind: stock
+  accumulates:
+    inflows: [leads]
+    exit_rate: deal_exit_rate      # derived by the engine, not bound
+    outflows: [closed_deals]       # what the exit rate is derived from
+```
+
+`pipeline_age_days` stays as a source node with no children. It describes
+the same deals as the stock, so it is a diagnostic of `open_deals`, not a
+cause of it; the tree's comment says it should be declared
+`diagnostic_of: open_deals` once Breakdown has that field.
+
+*Why Form R, not Form F.* Form F (`inflows: [leads]`, `outflows:
+[closed_deals]`) would also close exactly, but it spreads a stall over
+the closes path, and closes are the wrong answer to "why is the pipeline
+up": under `legal_backlog` they fall less than the exit rate (−14% to −17%
+over the window, against −31% to −33%), because more deals are open to
+close. Form F also credits closes that merely reacted to a lead surge (more
+open deals, more closes) with the opposite sign. Form R says what a RevOps
+analyst means by a stall, deals leaving more slowly, in one row: the share
+of the open pipeline that closes each week. It is a one-compartment model of
+a four-stage pipeline, so the exit rate is a mixture: after a stall clears,
+the pipeline holds more slow deals and the aggregate rate stays a few
+percent low for weeks (weeks 7 to 11 of the table above) with no deal's
+hazard still raised. Slicing it by stage is the follow-up, not modelled
+here.
+
+*Why with `outflows`.* The closes are measured, so the exit rate is
+derived from them and the identity keeps a residual; implied, the residual
+would be folded into the exit rate. That residual is the data-quality
+signal: the identity closes exactly in every clean and every rate-anomaly
+world, and breaks only under `deals_closed_at_nulls` and
+`stage_events_sync_gap` (below).
+
+*What the identity buys.* The old regression asked a level-on-level edge to
+describe an integral: its trend absorbed the carry-over, the stall's onset
+was left in the local level, and an RCA ranked `open_deals`' own innovation
+first. Now RCA replays the stock exactly from its opening level, splits the
+gap into momentum (what it would have done anyway) and per-path Shapley
+shares for `leads` and `deal_exit_rate`, and measures the remainder; the
+exit rate is a root node, ranked above the stock it drains; and what-if on
+the exit rate reads Little's law (`open* = leads / h`) with the time the
+pipeline takes to get there.
+
+*The truth.* `cycle_time_scale` roots at `[deal_exit_rate, open_deals,
+pipeline_age_days]`. The generator measures `deal_exit_rate` itself
+(`closed_deals / deal_days_at_risk`, the deals open at the start of each
+day from `fct_deal_days`, summed): at day grain it is exactly the engine's
+`closed_deals[t] / open_deals[t−1]`; over a week or a window it is exits
+per open deal-day. The engine's weekly value is about 0.6 and the
+generator's weekly MetricFlow value about 0.08 (per day), so read the two
+by relative change, never by level. Over the declared window those agree:
+
+| Seed | engine-style Σ closes / Σ week-start open | generator, Σ closes / Σ deal-days |
+|---|---|---|
+| 0 | −32.1% | −31.6% |
+| 1 | −32.6% | −32.0% |
+| 2 | −33.9% | −34.1% |
+
+The truth's name is the tree's `exit_rate` name on purpose. Breakdown's
+eval runner maps a root metric that no node is bound to onto a derived
+node of the same name, so the tree must **not** bind `deal_exit_rate` as a
+source: a declared metric of that name would collide with the engine's
+derived node, and the parser refuses it. A tree that names its exit rate
+differently would need the runner to read `exit_rate_of` instead of the
+name; nothing does that today.
+
+**RCA on the rebuilt tree (2026-11-30).** Breakdown `feat/s26-accumulation`,
+`local` provider over each single world of `out/worlds/canon_meridian`
+(dbt built), target `open_pipeline_value`, the declared window, reference
+defaulted (the 24 weeks before it), NUTS. `pipeline_age_days` is not an
+ancestor of the target now, so it is not ranked; that is the point of
+making it a diagnostic.
+
+| Seed | 1st | 2nd | 3rd | exit-rate path (share of `open_deals` gap, 95% CI) | `leads` path | momentum | unexplained |
+|---|---|---|---|---|---|---|---|
+| 0 | `deal_exit_rate` 0.67 | `leads` 0.15 | `open_deals` 0.014 | +168 of +208 (81%), [164, 173] | +36 (17%) | +3.5 | 0 |
+| 1 | `deal_exit_rate` 0.75 | `leads` 0.21 | `open_deals` 0.014 | +188 of +242 (77%), [182, 194] | +51 (21%) | +3.4 | 0 |
+| 2 | `deal_exit_rate` 0.54 | `leads` 0.12 | `open_deals` 0.003 | +253 of +310 (81%), [246, 260] | +56 (18%) | +1.4 | 0 |
+
+The exit rate is −29% / −32% / −39% against the reference. The `leads`
+share is not the anomaly: leads grow about 6% between a reference that
+starts in November and the window, which the defaulted reference counts.
+With a matched six-week reference (2025-03-24 to 2025-05-04, seed 0) the
+exit rate takes 101% of the gap (+173, CI [170, 175]), `leads` −2%, and the
+ranking is `deal_exit_rate` 0.80, then `leads` 0.013. The UI's reference
+sensitivity note says the same: one block earlier, `leads` would lead.
+
+Under a demand-side anomaly the exit rate stays quiet. `outbound_team_turnover`
+(seed 0, its window, target `open_pipeline_value`): `leads` ranks first;
+inside `open_deals` (−48 a week, −11%) the inflow path is −46 (97%) and the
+exit rate +0.6 (−1%), with the exit rate itself +1.3%.
+
+A broken identity shows as the stock's own residual. `stage_events_sync_gap`
+(closes vanish from stage events for a week; the deals still leave the
+pipeline): the derived exit rate falls 59%, so its path claims +200 of a
++36 gap, and `unexplained` is −194, exactly the week's missing closes;
+`open_deals` ranks first (0.43) on that residual, the exit rate second
+(0.09). `deals_closed_at_nulls` (closes with no close date stay open):
+`unexplained` +37 of a +48 gap, `open_deals` first (0.59). Neither fault is
+flagged at load: Breakdown's drift check averages the residual over the
+whole loaded window (0.30% and 0.19% of gross flow, under its 1% bar), so a
+one-week break is seen only by an RCA over that week.
 
 ## Bristlecone (cpg_wholesale)
 
@@ -206,6 +424,12 @@ case a price-volume tree exists to catch.
   `bindings/alpenglow_tree.yml` belongs to its own benchmark tree, not this
   one. The canonical White Cube tree is the runner's demo tree with another
   provider block, so its scores carry over (the tree hash differs).
+- **Read `root_metrics`** (schema 3, spec §10.11): an anomaly may have
+  several acceptable roots, primary first; a tree that names any of them at
+  the root slice has found it. Meridian's `legal_backlog` is the first.
+  Its primary, `deal_exit_rate`, is not a bound node but the node the
+  engine derives for `open_deals`; the runner's `_bound` already maps a
+  root metric that no node serves onto a node of the same name.
 - **Read `root_metric_mix`** the way it reads `root_metric_rate`: when the
   ratio it names is a non-formula node, the truth is that node
   (`on_tree_mix`). Checked against the runner's own `map_root` with the

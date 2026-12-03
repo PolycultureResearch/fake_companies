@@ -10,8 +10,8 @@
 #   - Why did bookings drop this quarter: fewer wins, or smaller deals?
 #   - Fewer wins because the top of the funnel dried up, or because a stage
 #     stopped converting? Which stage, which industry, which lead source?
-#   - Is the sales cycle stretching? Are deals stalling (open pipeline up) or
-#     not arriving (open pipeline down)?
+#   - Is the sales cycle stretching? Is the open pipeline up because more
+#     deals arrived or because fewer left (a lower exit rate: a stall)?
 #   - Bookings held but invoiced revenue fell: is delivery slipping?
 #   - Is cash collection keeping up with invoicing?
 #
@@ -22,6 +22,19 @@
 # Every node binds to a generator metric by name (`source`'s last part), so a
 # world set serves the tree with no bindings file. Dimension ids are the
 # MetricFlow `<entity>__<dimension>` names from the semantic layer.
+#
+# Rates over deals *closed* in the week (sales_cycle_days, avg_deal_size) have
+# no value in a week with no win; the pipeline starts empty, so the first
+# three weeks of a world are such weeks. Breakdown cannot fit over an
+# undefined period, so no learned node reads one: those two rates are a
+# diagnostic source (sales_cycle_days, no children) and a factor of the
+# bookings identity (avg_deal_size), and neither is ever fitted. The learned
+# edges read flows and the open pipeline, which are defined every week.
+#
+# The open pipeline is an accounting identity, not a regression: every deal
+# enters as a lead and leaves by a close, so open_deals is last week's open
+# deals, less the share that closed (deal_exit_rate, which Breakdown derives
+# from closed_deals), plus this week's leads. A stall is that share falling.
 
 tree:
   title: "Meridian Partners: pipeline to cash"
@@ -96,12 +109,16 @@ metrics:
       industry: stage_event__industry
       size_tier: stage_event__size_tier
 
-  # The sales cycle: mean days from creation to close over the deals won that
-  # week. A source node, because it is where a slowdown enters (a legal or
-  # procurement backlog stretches every stage). Its window value is
-  # Σ cycle days / Σ wins, hence the denominator.
+  # The sales cycle as a sales team reports it: mean days from creation to
+  # close over the deals won that week. A diagnostic, not a cause: it is
+  # measured on the wins themselves, so it moves only once the delayed deals
+  # finally close (about three weeks into a backlog, and highest after it
+  # ends), and it has no value in a week with no win. It answers "are the
+  # deals we win taking longer" beside deals_won; it explains nothing, so it
+  # has no children. Its window value is Σ cycle days / Σ wins, hence the
+  # denominator.
   - name: sales_cycle_days
-    description: "Mean days from deal creation to close, over deals won"
+    description: "Mean days from deal creation to close, over deals won (diagnostic)"
     source: meridian.metrics.sales_cycle_days
     grain: week
     kind: rate
@@ -113,19 +130,21 @@ metrics:
       size_tier: won_deal__size_tier
       source: won_deal__source
 
-  # Wins come out of negotiation about ten days later; slower cycles hold
-  # them back. The second parent is the analyst's model of a stall, and the
-  # fit decides how much of it the history supports.
+  # Wins come out of negotiation about ten days later. A slowdown is not a
+  # second parent here: it delays every stage exit, so it reaches wins
+  # through the stage counts (negotiations falls with it), and once the
+  # backlog clears, wins rebound above negotiations while deals are still
+  # old, so no cycle-time measure has one sign against wins.
   - name: deals_won
     description: "Deals closed won, by close date"
     source: meridian.metrics.deals_won
     grain: week
     direction: up_is_good
-    parents: [negotiations, sales_cycle_days]
+    parents: [negotiations]
     lags: { negotiations: 1 }
     priors:
-      negotiations: { distribution: Normal, params: { mu: 0.62, sigma: 0.25 } }
-    expected_signs: { negotiations: positive, sales_cycle_days: negative }
+      coefficient: { distribution: Normal, params: { mu: 0.62, sigma: 0.25 } }
+    expected_signs: { negotiations: positive }
     dimensions:
       industry: won_deal__industry
       size_tier: won_deal__size_tier
@@ -144,6 +163,8 @@ metrics:
       industry: stage_event__industry
       source: stage_event__source
 
+  # Every exit from the open pipeline, won or lost. It is the outflow
+  # open_deals' exit rate is derived from, as well as the win-rate base.
   - name: closed_deals
     description: "Deals closed either way"
     source: meridian.metrics.closed_deals
@@ -168,6 +189,11 @@ metrics:
     parents: [deals_won, closed_deals]
 
   # ------------------------------------------------------------------- value
+  # Average value of the deals won that week. It is a factor of the bookings
+  # identity, not a learned parent of anything, so it is never fitted. A week
+  # with no win (the first three weeks of a world) has no value, and the
+  # bookings decomposition is refused over a window that holds one; no fit
+  # is.
   - name: avg_deal_size
     description: "Average value of a deal won"
     source: meridian.metrics.avg_deal_size
@@ -198,18 +224,57 @@ metrics:
       source: won_deal__source
 
   # ---------------------------------------------------------------- pipeline
-  # Stocks: the deals open at the end of the week and their value. More leads
-  # fill it; slower cycles hold deals in it longer. Bookings down with the
-  # open pipeline up is a stall; both down is a demand problem.
+  # The deals open at the end of the week. It changes only through deals
+  # arriving and deals closing, so it is declared as that identity:
+  #
+  #   open_deals[t] = open_deals[t-1] * (1 - deal_exit_rate[t]) + leads[t]
+  #   deal_exit_rate[t] = closed_deals[t] / open_deals[t-1]
+  #
+  # Breakdown derives deal_exit_rate from closed_deals and adds it to the
+  # tree; it is not a metric bound here (the generator measures the same
+  # rate under the same name, closes over the deals open at the start of the
+  # day, for scoring). The exit rate, not the closes, is the path, because a
+  # stall is a duration story: deals leaving more slowly. A legal backlog
+  # shows as the exit rate falling in its first week, while closes fall less
+  # (more deals are open to close) and the stock keeps rising for weeks
+  # after. A lead drought shows on the inflow path with the exit rate flat.
+  # Because the exits are measured, the identity keeps a residual: deals the
+  # stock gained or lost outside leads and closes (a CRM sync gap, a close
+  # with no close date) land in `unexplained`, not in the exit rate.
+  # Bookings down with the open pipeline up is a stall; both down is demand.
   - name: open_deals
     description: "Deals open at the end of the week"
     source: meridian.metrics.open_deals
     grain: week
     kind: stock
     direction: neutral
-    parents: [leads, sales_cycle_days]
-    expected_signs: { leads: positive, sales_cycle_days: positive }
-    trend: { type: linear, sigma: 0.2 }
+    accumulates:
+      inflows: [leads]
+      exit_rate: deal_exit_rate
+      outflows: [closed_deals]
+    dimensions:
+      industry: deal_day__industry
+      size_tier: deal_day__size_tier
+      source: deal_day__source
+
+  # How long the open deals have been open: mean days since creation over the
+  # deals open at the end of the week (Σ age / open deals), the cycle time
+  # measured on the pipeline instead of on the wins, with a value every week.
+  # A diagnostic beside the exit rate, not a cause of the stock: it describes
+  # the same deals (a mean age is a property of the stock), and it trails a
+  # stall, dipping in the first week or two (the deals held back are young
+  # ones at the lead stage) before it climbs. It has no children. When
+  # Breakdown can say what a diagnostic reads (`diagnostic_of`, not built
+  # yet), it should name open_deals. Both sides are week-end levels, so a
+  # window's value is Σ age / Σ open deals over the week ends.
+  - name: pipeline_age_days
+    description: "Mean age in days of the deals open at the end of the week (diagnostic)"
+    source: meridian.metrics.pipeline_age_days
+    grain: week
+    kind: rate
+    denominator: open_deals
+    direction: down_is_good
+    format: { style: number, unit: days, decimals: 1 }
     dimensions:
       industry: deal_day__industry
       size_tier: deal_day__size_tier

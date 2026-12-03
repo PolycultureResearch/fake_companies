@@ -1,6 +1,6 @@
 # Spec: world sets for evaluation
 
-**Status:** phase 1 built, 2026-11-19 (see §8 for what changed on the way). Phase 2 not started, except the pieces of item 6 that §10 pulled forward (2026-11-20, manifest `schema_version` 2).
+**Status:** phase 1 built, 2026-11-19 (see §8 for what changed on the way). Phase 2 not started, except the pieces of item 6 that §10 pulled forward (2026-11-20, manifest `schema_version` 2). Several acceptable roots per anomaly, 2026-11-30 (§10.11, `schema_version` 3).
 
 ## 1. Purpose
 
@@ -199,6 +199,9 @@ Each ground truth record gains:
   the anomaly moves).
 - `root_dimension` and `root_value`: when the anomaly has a `segment`, the
   semantic-layer dimension and value it corresponds to; otherwise null.
+- `root_metrics` (added in schema 3, §10.11): every metric an analyst may
+  name as the root and be right, primary first, so `root_metrics[0]` is
+  `root_metric`. One element for most drivers.
 
 These come from the vertical (`metrics.py` grows a driver-to-root map), and
 the conformance test checks every driver has one. Where the measured effects
@@ -1105,6 +1108,7 @@ contract changed under it twice (`83640ca`, `b51d70e`). It is now **2**, and
 |---|---|---|
 | 1 | until 2026-11-19 | Worlds and twins; ground truth with `measured_effects`; `*.effects.parquet`; `*.series.parquet`; `effects_summary.parquet` with `verdict`. Sets built between `83640ca` and `b51d70e` also say 1 and carry part of version 2, and nothing in them says which `moved` rule produced them, so treat every version 1 set as old. |
 | 2 | from 2026-11-20 | Everything in 1, plus: the `moved` rule of `b51d70e` (§8); `metrics[]` `measure_agg`, `input_time_aggregation`, `formula`, `has_sides`; per-twin `*.effects_summary.parquet` and slice rows in the effects tables; `verdicts`, `verdict_10pct`, `seeds_to_establish`, `seeds_to_establish_10pct` (§10.1); `worlds[].weekly_series` and `metrics[].has_weekly_series` (§10.2); retail `discounted_orders` and `customer_base`, wholesale `trade_inventory_build` (§10.3). |
+| 3 | from 2026-11-30 | Everything in 2, unchanged in name and meaning, plus ground truth `root_metrics` (every run) and `root_metrics_confirmed` (single worlds): several acceptable roots per anomaly (§10.11). |
 
 A reader refuses an old set before reading anything else:
 `load_world_set(path, min_version=2)` raises `UnsupportedWorldSet` naming
@@ -1370,7 +1374,8 @@ and of every running total:
 | b2c_saas | `active_subscriptions` | `fct_subscription_days` | `count_distinct`, unchanged | a week's value is "distinct during the week" (weekly series file); C66 accepts it |
 | b2c_saas | `active_users`, `paying_active_users` | `fct_activity_days` | `count_distinct`, unchanged | as above |
 | b2c_saas | `paying_user_days` | `fct_activity_days` | additive | paying user-days, the activity-rate numerator |
-| b2b_services | `open_deals`, `open_pipeline_value` | `fct_deal_days` | snapshot | deals open on the day |
+| b2b_services | `open_deals`, `open_pipeline_value`, `open_deal_age_days` (the `pipeline_age_days` numerator, added 2026-11-24) | `fct_deal_days` | snapshot | deals open on the day, and their summed age |
+| b2b_services | `deal_days_at_risk` (the `deal_exit_rate` denominator, added 2026-11-30) | `fct_deal_days`, by `opening_day` | additive | deals open at the start of the day; over a week, deal-days open to close |
 | retail_dtc | `customer_base` (cumulative over `new_customers`) | `dim_customers` | measure additive; metric a level | `period_agg: last` |
 | cpg_wholesale | `trade_inventory_build` (cumulative over `net_inventory_units`) | `fct_inventory_flows` | measure additive (flows in and out); metric a level | `period_agg: last` |
 | b2c_saas | `wau` (cumulative, 7-day window) | `fct_activity_days` | trailing window | `period_agg: last`: the week's WAU is the week itself |
@@ -1405,6 +1410,87 @@ query` at week grain for every metric from the daily series by
 `metricflow_week` and checks `matches_metricflow_week` against the numbers;
 for the snapshot measures it also checks week and month, in total and by
 every dimension, against the period's last day.
+
+### 10.11 Several acceptable roots (2026-11-30, `schema_version` 3)
+
+**The problem.** A root is "the first metric the anomaly moves", and for
+some anomalies there is no single such metric: which one moves first depends
+on how the tree measures the thing that changed. Meridian's `legal_backlog`
+(driver `cycle_time_scale`) stalls every stage. The open pipeline piles up at
+once (+11% over the declared window), while the pipeline's mean age first
+*dips* (−5%: the deals held back are young ones) and peaks after the window.
+An RCA of `open_pipeline_value` ranks `open_deals` first (0.94) and
+`pipeline_age_days` second (0.12). Both are right answers to "where did the
+stall show up"; a truth that names one marks the other wrong.
+
+**Design.** The truth names every acceptable root, ordered, primary first.
+
+- `root_metrics: list[str]` on every rate anomaly's record (every run, like
+  `root_metric`; null for dq). `root_metrics[0] == root_metric`. One element
+  for a driver with one root.
+- `root_metric`, `root_dimension`, `root_value`, `root_slice`,
+  `root_metric_rate`, `root_metric_mix`, `root_effect` and
+  `root_metric_confirmed` are unchanged and describe the primary.
+- Every alternate shares `root_slice`; `root_metric_rate` and
+  `root_metric_mix` are about the primary only.
+- `root_metrics_confirmed: dict[str, bool | None]` (single worlds of a set),
+  keyed by every entry of `root_metrics` in order: whether that metric moved
+  at the root slice, by the rule `root_metric_confirmed` uses; null when it
+  has no row there. A declared root that did not move is visible here.
+  Generation warns only for the primary, as before.
+- `fake-companies score` accepts a detection on any of `root_metrics`.
+
+**Declaring it.** A vertical's root table (`_ROOTS` in `metrics.py`) may put
+a tuple in the metric slot, primary first:
+`("cycle_time_scale", ("deal_exit_rate", "open_deals", "pipeline_age_days"), None, {})`
+(since 2026-11-30; it was `("pipeline_age_days", "open_deals")`, see §10.12). The
+conformance test requires every alternate to be a defined metric the root
+slice can address, and to be in the driver's affected metrics.
+
+**Order.** The primary is the root a scorer should prefer when it can award
+only one; the rest are acceptable in the order given. How a scorer weighs an
+alternate against the primary is the scorer's call: the truth says which
+answers are right, not how right.
+
+**Schema.** Version 3. No existing field changed name or meaning, so a
+version 2 reader can read a version 3 set (it ignores the new keys), and a
+version 3 reader of a version 2 set sees no `root_metrics` and should take
+`[root_metric]`.
+
+### 10.12 A root a tree derives (2026-11-30)
+
+Meridian's tree now declares `open_deals` as a Form R accumulation
+(Breakdown S26): `open_deals[t] = open_deals[t−1]·(1 − h[t]) + leads[t]`,
+with `h = closed_deals[t] / open_deals[t−1]` derived by the engine and added
+to the tree as `deal_exit_rate`. A stall is that rate falling, so
+`cycle_time_scale` roots there: `root_metrics = [deal_exit_rate, open_deals,
+pipeline_age_days]`.
+
+A truth root must be a metric the generator measures, so the dbt project
+gains `deal_exit_rate = closed_deals / deal_days_at_risk`, where
+`deal_days_at_risk` counts the deals open at the start of each day
+(`fct_deal_days` bucketed by `opening_day = date_day + 1`; additive). At day
+grain it is exactly the engine's `h`. Over a week or a window it is exits
+per open deal-day, a ratio of sums (`matches_metricflow_week` true), not the
+engine's `Σ closes / Σ week-start open`; levels differ by about seven times,
+relative changes over the declared window by under 0.6 points on the three
+seeds (−31.6/−32.0/−34.1% against −32.1/−32.6/−33.9%). Compare the two by
+relative change only. The opening level is measured, not implied from the
+identity, so a dq fault that breaks the identity is not hidden inside it.
+
+**Names across the two repos.** The truth names the metric, and the tree
+derives a node of the same name. The tree must not bind `deal_exit_rate` as
+a `source` (Breakdown refuses an exit-rate name that collides with a
+declared metric), and Breakdown's eval runner maps a root metric no node
+serves onto a node carrying its name, so the pair needs no bindings entry.
+The coupling is the name; a tree that names its exit rate otherwise would
+need the runner to follow `exit_rate_of`.
+
+Measured on the three-seed set: `deal_exit_rate` −30.6/−30.9/−33.4% over
+the window (`rel_change`), onset one day before `pipeline_age_days`, every
+root confirmed; under the demand anomalies it is open (−4% to +2%); under
+`stage_events_sync_gap` it falls 53% while `open_deals` does not move,
+which is the broken identity.
 
 ---
 

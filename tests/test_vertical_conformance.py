@@ -126,12 +126,16 @@ def test_every_driver_has_a_root_metric(name, smoke_cfgs):
     layer = SemanticLayer.for_vertical(v)
     for driver in sorted(v.known_drivers(smoke_cfgs[name])):
         label = v.root_label(driver)
-        assert label.metric in layer.metrics, f"driver {driver!r}: unknown root {label.metric!r}"
-        addressable = layer.dimensions(label.metric)
-        for dim in label.slice:
-            assert addressable.get(dim), (
-                f"driver {driver!r}: root {label.metric!r} has no MetricFlow dimension {dim!r}"
-            )
+        assert label.metrics[0] == label.metric
+        assert len(set(label.metrics)) == len(label.metrics), (driver, label.metrics)
+        for root in label.metrics:  # the primary and every alternate
+            assert root in layer.metrics, f"driver {driver!r}: unknown root {root!r}"
+            addressable = layer.dimensions(root)
+            for dim in label.slice:
+                assert addressable.get(dim), (
+                    f"driver {driver!r}: root {root!r} has no MetricFlow dimension {dim!r}"
+                )
+            assert root in v.affected_metrics(driver) or root == label.metric, (driver, root)
         if label.rate is not None:
             assert label.rate in layer.metrics, (driver, label.rate)
             assert layer.metrics[label.rate].kind == "ratio"
@@ -156,8 +160,9 @@ def test_scripted_anomalies_have_addressable_roots(config):
         if a.kind != "rate":
             continue
         label = v.root_label(a.target, a.segment)
-        addressable = layer.dimensions(label.metric)
-        assert all(addressable.get(d) for d in label.slice), (a.name, label)
+        for root in label.metrics:
+            addressable = layer.dimensions(root)
+            assert all(addressable.get(d) for d in label.slice), (a.name, root, label)
         assert (label.dimension is None) == (label.value is None)
 
 
@@ -205,6 +210,21 @@ def test_root_label_rules():
     assert cpg.root_label("price.teas") == RootLabel("avg_case_price", {"category": "teas"})
     b2b = REGISTRY["b2b_services"]
     assert b2b.root_label("delivery_time_scale") == RootLabel("invoiced_revenue", {})
+    assert b2b.root_label("delivery_time_scale").metrics == ["invoiced_revenue"]
+
+
+def test_a_root_rule_may_name_several_acceptable_roots():
+    """A tuple in the metric slot is primary first; the rest are alternates
+    on the same slice, and the rate/mix lookups go by the primary."""
+    from fake_companies.verticals.base import RootLabel, resolve_root
+
+    rules = [("speed.", ("a", "b", "c"), "region", {"tier": "tier"}), ("one", "x", None, {})]
+    label = resolve_root(rules, "speed.west", {"tier": "gold"}, rates={"a": "a_rate", "b": "no"})
+    assert label == RootLabel(
+        "a", {"region": "west", "tier": "gold"}, "a_rate", None, alternates=("b", "c")
+    )
+    assert label.metrics == ["a", "b", "c"]
+    assert resolve_root(rules, "one", None).metrics == ["x"]
 
 
 @pytest.mark.parametrize("name", VERTICALS)
@@ -256,6 +276,32 @@ def test_declared_effects_match_what_was_measured():
         b2b
     )
     assert {"sales_cycle_days", "open_deals", "open_pipeline_value"} <= set(b2b)
+    assert {"pipeline_age_days", "open_deal_age_days"} <= set(b2b)
+    assert {"deal_exit_rate", "closed_deals", "deal_days_at_risk"} <= set(b2b)
+
+
+def test_slower_cycle_roots_at_the_pipeline_exit_rate():
+    """A stall is deals leaving the open pipeline more slowly, so it roots at
+    the exit rate, which moves in its first week. The name is the node
+    Breakdown derives for open_deals' Form R identity, so the canonical tree
+    carries it. The pile-up and the pipeline's age are right answers for a
+    tree without the rate; the cycle on wins is not (no value in a week
+    without a win, and it moves weeks later)."""
+    from fake_companies.semantic import SemanticLayer
+    from fake_companies.verticals.base import RootLabel
+
+    b2b = REGISTRY["b2b_services"]
+    label = b2b.root_label("cycle_time_scale")
+    assert label == RootLabel("deal_exit_rate", {}, alternates=("open_deals", "pipeline_age_days"))
+    assert label.metrics == ["deal_exit_rate", "open_deals", "pipeline_age_days"]
+    # closed_deals[t] / open_deals[t-1]: the opening level is its own measure,
+    # additive, so a week's value is exits per deal-day open.
+    layer = SemanticLayer.for_vertical(b2b)
+    rate = layer.metrics["deal_exit_rate"]
+    assert rate.kind == "ratio"
+    assert rate.inputs == {"num": "closed_deals", "den": "deal_days_at_risk"}
+    assert layer.time_aggregation("deal_exit_rate") == "ratio_of_sums"
+    assert layer.matches_metricflow_week("deal_exit_rate")
 
 
 def test_new_metrics_are_declared_where_they_move():

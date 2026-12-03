@@ -48,6 +48,11 @@ class GroundTruthRecord(BaseModel):
     # ratio's denominator and leaves the root's total alone), that ratio
     # metric, whose total does move; otherwise null.
     root_metric_mix: str | None = None
+    # Every metric an analyst may name as the root and be right, primary first
+    # (``root_metrics[0] == root_metric``; the ``root_metric_*`` fields and
+    # ``root_effect`` describe that primary). All share ``root_slice``. One
+    # element for most drivers; null for dq anomalies.
+    root_metrics: list[str] | None = None
 
     # --- Measured truth (single worlds of a world set only) ----------------- #
     # Filled from the difference between a single world and its null twin; see
@@ -61,6 +66,10 @@ class GroundTruthRecord(BaseModel):
     declared_affected_metrics_confirmed: dict[str, list[str]] | None = None
     root_effect: dict | None = None
     root_metric_confirmed: bool | None = None
+    # Per entry of ``root_metrics``, whether it moved at the root slice (the
+    # rule ``root_metric_confirmed`` uses; null when it was not computed), so a
+    # declared root that did not move is visible.
+    root_metrics_confirmed: dict[str, bool | None] | None = None
 
     # JSON keys left out of ``ground_truth.json`` while they are None, so an
     # ordinary run's file gains the root label and nothing else.
@@ -70,6 +79,7 @@ class GroundTruthRecord(BaseModel):
         "declared_affected_metrics_confirmed",
         "root_effect",
         "root_metric_confirmed",
+        "root_metrics_confirmed",
     )
 
     def as_json(self) -> dict:
