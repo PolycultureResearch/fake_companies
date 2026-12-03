@@ -120,6 +120,16 @@ metrics:
         name: open_pipeline_value
         fill_nulls_with: 0
 
+  - name: avg_open_deal_value
+    description: Mean value of the deals open on the day (open_pipeline_value / open_deals),
+      so the open pipeline's value is its deal count times this. Both sides are
+      snapshots, so over a week it is the last day's value over the last day's count.
+    type: ratio
+    label: Avg Open Deal Value
+    type_params:
+      numerator: open_pipeline_value
+      denominator: open_deals
+
   - name: open_deal_age_days
     description: Days each open deal had been open, summed over the deals open on the day
       (daily snapshot; the numerator of pipeline_age_days).

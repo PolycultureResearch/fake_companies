@@ -48,7 +48,25 @@ _DRIVER_METRICS: list[tuple[str, list[str]]] = [
         "stage_conversion.negotiation",
         ["deals_won", "win_rate", "bookings", "invoiced_revenue"],
     ),
-    ("deal_size", ["avg_deal_size", "bookings", "invoiced_revenue", "open_pipeline_value"]),
+    # A price change reprices the open deals as well as the wins: the mean
+    # value of an open deal moves with it (measured, three seeds:
+    # discounting_creep -15.7%, rate_card_increase +11.0%, every seed moved)
+    # and the open deal count does not move at all. Neither a stall nor a
+    # lead cut moves the mean materially, so neither lists it: legal_backlog
+    # -0.3% +/- 0.15 (ten seeds), outbound_team_turnover +2.8% +/- 3.1 (ten
+    # seeds, open), spring_inbound_miss -1.1% and referral_partner_exit
+    # +0.04% (three seeds, open). They move open_pipeline_value through the
+    # count.
+    (
+        "deal_size",
+        [
+            "avg_deal_size",
+            "bookings",
+            "invoiced_revenue",
+            "avg_open_deal_value",
+            "open_pipeline_value",
+        ],
+    ),
     # Slower stages hold deals back: while the scale is up, everything that
     # happens at a stage exit lands later, so the stage counts, wins, bookings
     # and invoicing all dip in the window (measured on Meridian at x1.6:

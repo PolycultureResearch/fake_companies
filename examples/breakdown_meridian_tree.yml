@@ -35,6 +35,7 @@
 # enters as a lead and leaves by a close, so open_deals is last week's open
 # deals, less the share that closed (deal_exit_rate, which Breakdown derives
 # from closed_deals), plus this week's leads. A stall is that share falling.
+# Its value is open_deals times the mean value of an open deal, also exact.
 
 tree:
   title: "Meridian Partners: pipeline to cash"
@@ -280,6 +281,27 @@ metrics:
       size_tier: deal_day__size_tier
       source: deal_day__source
 
+  # The open pipeline's value is an identity too, not a regression: it is the
+  # number of open deals times their mean value. A discount or a shift toward
+  # smaller accounts then shows on avg_open_deal_value with the count flat; a
+  # stall or a change in demand shows on open_deals with the mean flat. Both
+  # factors are week-end levels, so a window's mean value is Σ value / Σ open
+  # deals over the week ends, and the product is the window's mean pipeline
+  # value. open_pipeline_value keeps its source, so the identity is checked
+  # against the fetched value at load.
+  - name: avg_open_deal_value
+    description: "Mean value of the deals open at the end of the week"
+    source: meridian.metrics.avg_open_deal_value
+    grain: week
+    kind: rate
+    denominator: open_deals
+    direction: up_is_good
+    format: currency
+    dimensions:
+      industry: deal_day__industry
+      size_tier: deal_day__size_tier
+      source: deal_day__source
+
   - name: open_pipeline_value
     description: "Value of the deals open at the end of the week"
     source: meridian.metrics.open_pipeline_value
@@ -287,11 +309,8 @@ metrics:
     kind: stock
     direction: up_is_good
     format: currency
-    parents: [open_deals]
-    priors:
-      coefficient: { distribution: Normal, params: { mu: 45000, sigma: 20000 } }
-    expected_signs: { open_deals: positive }
-    trend: { type: linear, sigma: 0.2 }
+    formula: "open_deals * avg_open_deal_value"
+    parents: [open_deals, avg_open_deal_value]
     dimensions:
       industry: deal_day__industry
       size_tier: deal_day__size_tier

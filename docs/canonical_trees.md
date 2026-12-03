@@ -89,14 +89,14 @@ industry, source? Is the cycle stretching; are deals stalling (open pipeline
 up) or not arriving (down)? Bookings held but invoicing fell: is delivery
 slipping? Is cash keeping up?
 
-**Shape** (16 declared nodes plus the derived exit rate, weekly): `leads →
+**Shape** (17 declared nodes plus the derived exit rate, weekly): `leads →
 qualified_deals → proposals_sent → negotiations → deals_won` (learned, lags
 0/1/2/1 weeks, priors at the configured advance rates); `bookings =
 deals_won × avg_deal_size`; `leads → deals_lost`; `closed_deals = won +
 lost`; `win_rate = won / closed`; `open_deals` accumulates `leads` and
 drains at `deal_exit_rate` (Form R, derived from `closed_deals`, below);
-`open_deals → open_pipeline_value`; `bookings → invoiced_revenue →(4
-weeks) collected_cash`; and two diagnostics with no edges,
+`open_pipeline_value = open_deals × avg_open_deal_value` (below);
+`bookings → invoiced_revenue →(4 weeks) collected_cash`; and two diagnostics with no edges,
 `sales_cycle_days` and `pipeline_age_days`.
 
 **Why.** Weekly, because a few deals close a day, none at weekends, each a
@@ -105,7 +105,21 @@ entries are dated by event and a stage takes days to weeks; the coefficients
 are the stage conversion rates. Win rate is a close-date ratio (a lead
 drought briefly raises it), so it is a sink to read beside the funnel. The
 open pipeline answers "stall or drought", and since 2026-11-30 it says
-which by its identity (below). Invoicing has one lag per parent,
+which by its identity (below). Its value is an identity too, since
+2026-12-02: the count of open deals times their mean value
+(`avg_open_deal_value = open_pipeline_value / open_deals`, both week-end
+levels, so a week's mean is the last day's value over the last day's count).
+It was a learned edge from `open_deals` with a coefficient prior near the
+mean deal value and a trend for the rest. As a product, a price change
+lands on `avg_open_deal_value` with the count unmoved (`discounting_creep`
+−15.7%, `rate_card_increase` +11.0%, open deals exactly 0), and a stall
+or a demand change lands on `open_deals` with the mean flat
+(`legal_backlog` −0.3%, `outbound_team_turnover` +2.8% ± 3.1 over ten
+seeds). The identity closes to floating precision at week grain
+(largest relative residual 2.6e-16 over four seed-0 worlds, loaded through
+Breakdown's `local` provider), and the tree keeps the node's
+`source`, so Breakdown checks it against the fetched value at load.
+Invoicing has one lag per parent,
 so the edge carries the 40% invoiced at signing and the delivery balance sits
 in the level: a delivery slowdown shows as an innovation at
 `invoiced_revenue` with bookings unmoved.
@@ -288,7 +302,10 @@ derived node, and the parser refuses it. A tree that names its exit rate
 differently would need the runner to read `exit_rate_of` instead of the
 name; nothing does that today.
 
-**RCA on the rebuilt tree (2026-11-30).** Breakdown `feat/s26-accumulation`,
+**RCA on the rebuilt tree (2026-11-30).** These runs predate the value
+identity: `open_pipeline_value` was still learned from `open_deals`, so
+`avg_open_deal_value` is not in the ranking. The decomposition of
+`open_deals` into its paths does not depend on its child. Breakdown `feat/s26-accumulation`,
 `local` provider over each single world of `out/worlds/canon_meridian`
 (dbt built), target `open_pipeline_value`, the declared window, reference
 defaulted (the 24 weeks before it), NUTS. `pipeline_age_days` is not an
@@ -320,10 +337,12 @@ pipeline): the derived exit rate falls 59%, so its path claims +200 of a
 +36 gap, and `unexplained` is −194, exactly the week's missing closes;
 `open_deals` ranks first (0.43) on that residual, the exit rate second
 (0.09). `deals_closed_at_nulls` (closes with no close date stay open):
-`unexplained` +37 of a +48 gap, `open_deals` first (0.59). Neither fault is
-flagged at load: Breakdown's drift check averages the residual over the
-whole loaded window (0.30% and 0.19% of gross flow, under its 1% bar), so a
-one-week break is seen only by an RCA over that week.
+`unexplained` +37 of a +48 gap, `open_deals` first (0.59). Averaged over
+the whole loaded window neither fault reaches Breakdown's 1% drift bar
+(0.30% and 0.19% of gross flow), but its per-period break check (S26,
+`IDENTITY_BREAK`: any single period above 5% of the mean gross flow) names
+both faults' weeks at load: the sync gap one week at 31%, the null
+`closed_at` two weeks at 6.2% and 5.9%.
 
 ## Bristlecone (cpg_wholesale)
 
