@@ -1,0 +1,128 @@
+"""Meridian's open pipeline is an exact stock: it accumulates leads and loses
+closes, day by day and week by week, with no residual.
+
+    open_deals[t] - open_deals[t-1] = leads[t] - closed_deals[t]
+    closed_deals = deals_won + deals_lost
+
+Its value is the count times the mean value of an open deal, exactly, at
+day and at week grain:
+
+    open_pipeline_value = open_deals * avg_open_deal_value
+
+A stock-accumulation identity in a consumer (Breakdown's ``accumulates:``,
+with the exit rate exits[t] / open_deals[t-1]) needs this to close on the
+metrics it binds, including under a stall. Data-quality anomalies that drop
+close dates or stage events break it, which is their signature, so this runs
+on a world with a cycle slowdown and nothing else.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from fake_companies.config import load_config
+from fake_companies.config.schema import ScriptedAnomaly, Window
+from fake_companies.generate import generate
+from fake_companies.semantic import SemanticLayer
+from fake_companies.verticals import get_vertical
+
+ROOT = Path(__file__).resolve().parents[2]
+METRICS = [
+    "open_deals",
+    "leads",
+    "closed_deals",
+    "deals_won",
+    "deals_lost",
+    "deal_days_at_risk",
+    "deal_exit_rate",
+    "open_pipeline_value",
+    "avg_open_deal_value",
+]
+
+
+@pytest.fixture(scope="module")
+def stall_world():
+    cfg = load_config(ROOT / "configs" / "smoke_b2b_90d.yaml")
+    start = cfg.timeline.start + dt.timedelta(days=35)
+    stall = ScriptedAnomaly(
+        name="stall",
+        kind="rate",
+        type="level_shift",
+        target="cycle_time_scale",
+        window=Window(start=start, end=start + dt.timedelta(days=20)),
+        magnitude=1.6,
+    )
+    cfg = cfg.model_copy(
+        update={"anomalies": cfg.anomalies.model_copy(update={"scripted": [stall]})}
+    )
+    result = generate(cfg)
+    layer = SemanticLayer.for_vertical(get_vertical(cfg.company.vertical))
+    series = layer.series(result.frames, result.tables, result.calendar, metrics=METRICS)
+    day = series[series["dimension"].isna()].pivot(index="date", columns="metric", values="v")
+    day.index = pd.to_datetime(day.index)
+    return layer, day, start
+
+
+def test_open_deals_accumulate_leads_less_closes_exactly(stall_world):
+    _, day, start = stall_world
+    assert day["closed_deals"].sum() > 0 and day["open_deals"].max() > 0
+
+    assert (day["deals_won"] + day["deals_lost"] == day["closed_deals"]).all()
+    # The first day has no yesterday: everything open then was created then.
+    assert day["open_deals"].iloc[0] == day["leads"].iloc[0] - day["closed_deals"].iloc[0]
+    daily = day["open_deals"].diff() - (day["leads"] - day["closed_deals"])
+    assert (daily.iloc[1:] == 0).all(), daily[daily != 0]
+    # The exit rate's denominator is yesterday's open deals, measured (not
+    # implied by the identity), and the rate is closes over it: the hazard
+    # Breakdown derives for the Form R stock, by the same name.
+    assert day["deal_days_at_risk"].iloc[0] == 0
+    assert (day["deal_days_at_risk"].iloc[1:] == day["open_deals"].shift(1).iloc[1:]).all()
+    implied = day["closed_deals"] / day["open_deals"].shift(1)
+    assert (day["deal_exit_rate"] - implied).abs().iloc[1:].max() < 1e-12
+
+    # At week grain (stock: the week's last day; flows: the week's sum).
+    week = pd.DataFrame(
+        {
+            "open": day["open_deals"].resample("W-SUN").last(),
+            "inflow": day["leads"].resample("W-SUN").sum(),
+            "exits": day["closed_deals"].resample("W-SUN").sum(),
+        }
+    )
+    weekly = week["open"].diff() - (week["inflow"] - week["exits"])
+    assert (weekly.iloc[1:] == 0).all(), weekly[weekly != 0]
+    # The stall shows as a lower exit rate (exits over last week's open deals).
+    rate = week["exits"] / week["open"].shift(1)
+    in_stall = (rate.index >= pd.Timestamp(start)) & (
+        rate.index <= pd.Timestamp(start) + pd.Timedelta(days=27)
+    )
+    assert rate[in_stall].mean() < rate[~in_stall].iloc[3:].mean()
+
+
+def test_open_pipeline_value_is_count_times_mean_value(stall_world):
+    """open_pipeline_value = open_deals * avg_open_deal_value, the formula the
+    canonical tree declares. Both inputs are snapshots (week value = the last
+    day's), and MetricFlow computes a ratio from its inputs' week values, so
+    the mean at week grain is the last day's value over the last day's count
+    and the product closes to floating precision."""
+    from fake_companies.verticals.b2b_services.metrics import STOCK_METRICS
+
+    layer, day, _ = stall_world
+    assert layer.metricflow_week("avg_open_deal_value") == "ratio_of_week_inputs"
+    assert layer.metricflow_week("open_pipeline_value") == "last_day"
+    assert layer.metricflow_week("open_deals") == "last_day"
+    assert layer.matches_metricflow_week("avg_open_deal_value", STOCK_METRICS)
+
+    open_days = day[day["open_deals"] > 0]
+    assert len(open_days) > 60
+    product = open_days["open_deals"] * open_days["avg_open_deal_value"]
+    assert ((product - open_days["open_pipeline_value"]).abs() <= 1e-9 * product).all()
+
+    # At week grain every term is the week-end day's (the ratio's inputs are
+    # last-day values, asserted above), not an average of the days.
+    last = day.resample("W-SUN").last().dropna()
+    weekly = last["open_deals"] * last["avg_open_deal_value"] - last["open_pipeline_value"]
+    assert (weekly.abs() <= 1e-9 * last["open_pipeline_value"]).all()

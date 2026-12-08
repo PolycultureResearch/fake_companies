@@ -142,6 +142,10 @@ semantic_models:
         type: time
         type_params:
           time_granularity: day
+      - name: opening_day
+        type: time
+        type_params:
+          time_granularity: day
       - name: source
         type: categorical
       - name: industry
@@ -167,6 +171,22 @@ semantic_models:
         non_additive_dimension:
           name: date_day
           window_choice: max
+      - name: open_deal_age_days
+        description: Days each open deal had been open on the day, summed over open deals.
+        agg: sum
+        expr: age_days
+        # A snapshot (one row per open deal per day): at a week or month take
+        # the last day's level, do not add seven days of it up.
+        non_additive_dimension:
+          name: date_day
+          window_choice: max
+      - name: deal_days_at_risk
+        description: Deals open at the start of the day (open at the previous day's end),
+          bucketed by that day. Additive on purpose - summed over a week it is the
+          deal-days of exposure, the denominator of an exit rate per open deal.
+        agg: sum
+        expr: 1
+        agg_time_dimension: opening_day
 
   # ----------------------------------------------------------------------- #
   # Billing

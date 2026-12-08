@@ -120,6 +120,58 @@ metrics:
         name: open_pipeline_value
         fill_nulls_with: 0
 
+  - name: avg_open_deal_value
+    description: Mean value of the deals open on the day (open_pipeline_value / open_deals),
+      so the open pipeline's value is its deal count times this. Both sides are
+      snapshots, so over a week it is the last day's value over the last day's count.
+    type: ratio
+    label: Avg Open Deal Value
+    type_params:
+      numerator: open_pipeline_value
+      denominator: open_deals
+
+  - name: open_deal_age_days
+    description: Days each open deal had been open, summed over the deals open on the day
+      (daily snapshot; the numerator of pipeline_age_days).
+    type: simple
+    label: Open Deal Age Days
+    type_params:
+      measure:
+        name: open_deal_age_days
+        fill_nulls_with: 0
+
+  - name: pipeline_age_days
+    description: Mean age in days of the deals open on the day. Defined every day the
+      pipeline holds a deal, unlike sales_cycle_days, which needs a win.
+    type: ratio
+    label: Pipeline Age Days
+    type_params:
+      numerator: open_deal_age_days
+      denominator: open_deals
+
+  - name: deal_days_at_risk
+    description: Deals open at the start of each day (the previous day's open deals),
+      summed over the days. On one day it is the opening open pipeline; over a week,
+      the deal-days at risk of closing (the deal_exit_rate denominator).
+    type: simple
+    label: Deal Days At Risk
+    type_params:
+      measure:
+        name: deal_days_at_risk
+        fill_nulls_with: 0
+
+  - name: deal_exit_rate
+    description: Deals closed either way over the deals open at the start of the day,
+      the open pipeline's exit rate (closed_deals[t] / open_deals[t-1] at day grain).
+      Over a week or a window it is exits per deal-day open, a hazard. A stall
+      shows here first, before the pipeline's age climbs. Undefined on a day that
+      opens with no deal open.
+    type: ratio
+    label: Deal Exit Rate
+    type_params:
+      numerator: closed_deals
+      denominator: deal_days_at_risk
+
   # --- Billing -------------------------------------------------------------
   - name: invoiced_revenue
     description: Invoice value issued (upfront at signing, balance at delivery).

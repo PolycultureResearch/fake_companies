@@ -78,7 +78,9 @@ def _load_truth(path: str | Path) -> list[dict]:
         # root_metric: a detector watching the root metric by its dimension
         # (units by category for a mix shift, where the total does not move)
         # has found the anomaly even though the total is not an affected metric.
-        for key in ("target", "affected_metrics", "affected_signals", "root_metric"):
+        # root_metrics (schema 3) adds every other acceptable root.
+        keys = ("target", "affected_metrics", "affected_signals", "root_metric", "root_metrics")
+        for key in keys:
             v = r.get(key)
             if isinstance(v, str):
                 labels.add(v)

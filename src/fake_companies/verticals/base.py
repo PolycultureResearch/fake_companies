@@ -54,6 +54,17 @@ class RootLabel:
     # units do not move, revenue per unit does). A tree whose node is that
     # ratio matches on this.
     mix: str | None = None
+    # Other metrics an analyst may name as the root and be right, in order of
+    # preference after ``metric``. Same slice as ``metric``. A stall shows
+    # first in different places depending on how the tree measures time
+    # (``cycle_time_scale``: the pipeline's age, or the pile-up of open deals
+    # itself), so ground truth accepts each of them; empty for most drivers.
+    alternates: tuple[str, ...] = ()
+
+    @property
+    def metrics(self) -> list[str]:
+        """Every acceptable root, primary first: ``[metric, *alternates]``."""
+        return [self.metric, *self.alternates]
 
     @property
     def dimension(self) -> str | None:
@@ -69,8 +80,9 @@ class RootLabel:
 # One row of a vertical's driver -> root table:
 # (driver or "prefix.", root metric, dimension of the driver's own member or
 # None, {segment key: semantic dimension} for the segment dims its entity
-# builder honors).
-RootRule = tuple[str, str, str | None, dict[str, str]]
+# builder honors). The root metric may be a tuple of acceptable roots, primary
+# first; the rest become ``RootLabel.alternates`` and share the slice.
+RootRule = tuple[str, str | tuple[str, ...], str | None, dict[str, str]]
 
 
 def resolve_root(
@@ -84,8 +96,9 @@ def resolve_root(
 
     ``rates`` maps a root metric that is a numerator count to the rate metric
     the driver is named after. ``mixes`` maps a driver prefix (as in
-    ``rules``) whose anomaly is a mix shift to the ratio metric it moves."""
-    for prefix, metric, member_dim, segment_dims in rules:
+    ``rules``) whose anomaly is a mix shift to the ratio metric it moves.
+    ``rates`` and ``mixes`` are looked up by the primary root only."""
+    for prefix, roots, member_dim, segment_dims in rules:
         if prefix.endswith("."):
             if not driver.startswith(prefix):
                 continue
@@ -101,7 +114,14 @@ def resolve_root(
             dim = segment_dims.get(key)
             if dim is not None and dim not in where:
                 where[dim] = segment[key]  # type: ignore[index]
-        return RootLabel(metric, where, (rates or {}).get(metric), (mixes or {}).get(prefix))
+        metric, *alternates = (roots,) if isinstance(roots, str) else roots
+        return RootLabel(
+            metric,
+            where,
+            (rates or {}).get(metric),
+            (mixes or {}).get(prefix),
+            tuple(alternates),
+        )
     raise KeyError(f"driver {driver!r} has no root metric")
 
 
