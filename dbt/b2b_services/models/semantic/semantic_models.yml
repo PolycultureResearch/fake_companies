@@ -50,6 +50,14 @@ semantic_models:
       - name: won_deal
         type: primary
         expr: deal_id
+      # A won deal is a deal. This key joins the won-deals model to the deals
+      # model, so a won metric can be grouped by any dimension of the deal:
+      # deal__source, deal__industry, deal__size_tier, deal__region,
+      # deal__stage, deal__created_date. The model's own won_deal__source,
+      # won_deal__industry and won_deal__size_tier hold the same values.
+      - name: deal
+        type: foreign
+        expr: deal_id
     dimensions:
       - name: closed_date
         type: time
