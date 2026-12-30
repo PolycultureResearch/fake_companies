@@ -77,6 +77,23 @@ export FAKE_DB=$(cd .. && pwd)/out/smoke.duckdb
 Common dimensions (where the grain allows): `plan`, `signup_channel`, `country`,
 `device`, `channel`, `category`, `payment_method`, `status`.
 
+### Active users
+
+`fct_activity_days` has one row per active user per day.
+
+- `dau` is the distinct users active on a day. Over a week, a month or any
+  window longer than a day it is the average of the daily values:
+  `active_user_days` (rows) divided by `days_with_activity` (distinct days with
+  a row). It is never the distinct users of the whole period. Grouped by a
+  dimension, a day on which a group had no active user at all has no row, so
+  it is left out of that group's average (in White Cube this happens for
+  `plan`, `country` and `device` only in the first two months of the timeline).
+- `wau` is the distinct users over the trailing 7 days ending on a day. By week
+  or month it is the value on the period's last day. MetricFlow refuses it
+  without `metric_time` in the group-by.
+- `paying_active_users` is a plain distinct count: over a month it is the
+  distinct paying users active at any time in the month.
+
 ### MRR movement semantics
 
 MRR uses monthly-equivalent price (annual plans contribute `price / 12`).

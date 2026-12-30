@@ -273,7 +273,9 @@ def test_stocks_and_windows_are_marked_in_the_manifest(tmp_path):
     )
     agg = {m.name: m.time_aggregation for m in manifest.metrics}
     assert agg["mrr"] == agg["active_subscriptions"] == "end_of_period"
-    assert agg["new_mrr"] == "sum" and agg["dau"] == "count_distinct"
+    assert agg["new_mrr"] == "sum" and agg["paying_active_users"] == "count_distinct"
+    # dau over a week is the mean of its days: user-days over days with activity
+    assert agg["dau"] == "ratio_of_sums" and agg["days_with_activity"] == "sum"
     assert agg["wau"] == "rolling_window" and agg["arpu"] == "derived"
     # what MetricFlow answers at week grain, and where the rule differs from it
     # (tests/test_semantic_matches_metricflow.py checks both against mf query)
@@ -282,7 +284,9 @@ def test_stocks_and_windows_are_marked_in_the_manifest(tmp_path):
     # measure; period_agg: last on a cumulative metric), spec §10.10.
     assert mfw["mrr"] == ("last_day", True)
     assert mfw["wau"] == ("last_day", True)
-    assert mfw["dau"] == ("distinct_over_week", False)
+    assert mfw["dau"] == ("ratio_of_week_inputs", True)
+    assert mfw["days_with_activity"] == ("sum_of_days", True)
+    assert mfw["paying_active_users"] == ("distinct_over_week", False)
     assert mfw["new_mrr"] == ("sum_of_days", True)
     assert mfw["visit_signup_rate"] == ("ratio_of_week_inputs", True)
     # active_subscriptions is a snapshot too, so everything built on it agrees
@@ -309,16 +313,17 @@ def test_stocks_and_windows_are_marked_in_the_manifest(tmp_path):
 
 
 def test_distinct_counts_have_a_weekly_series(tmp_path):
-    """DAU summed over a week is not the week's distinct users: that weekly
-    number comes from its own file (MetricFlow's metric_time__week;
-    tests/test_semantic_matches_metricflow.py holds it to mf query). Active
-    subscriptions are a snapshot, so their week is the last day's count and
-    the daily series already has it."""
+    """Paying active users summed over a week are not the week's distinct
+    ones: that weekly number comes from its own file (MetricFlow's
+    metric_time__week; tests/test_semantic_matches_metricflow.py holds it to
+    mf query). Active subscriptions are a snapshot, so their week is the last
+    day's count, and DAU over a week is the mean of its days (a ratio of
+    sums): the daily series already has both."""
     manifest = build_world_set(
         REPO_ROOT / "configs" / "smoke_90d.yaml", tmp_path, seeds=[0], null=True, raw=False
     )
     weekly_names = {m.name for m in manifest.metrics if m.has_weekly_series}
-    assert weekly_names == {"dau", "paying_active_users"}
+    assert weekly_names == {"paying_active_users"}
     world = manifest.worlds[0]
     assert world.weekly_series == "baseline/s0/null.weekly_series.parquet"
     weekly = pd.read_parquet(tmp_path / world.weekly_series)
@@ -332,7 +337,7 @@ def test_distinct_counts_have_a_weekly_series(tmp_path):
     sliced = weekly[weekly["dimension"].notna()]
     assert set(zip(sliced["metric"], sliced["dimension"])) == listed
     # every timeline day falls in exactly one week
-    per_week = totals[totals["metric"] == "dau"].set_index("date")
+    per_week = totals[totals["metric"] == "paying_active_users"].set_index("date")
     assert per_week["days"].sum() == 90 and per_week["days"].between(1, 7).all()
 
     daily = pd.read_parquet(tmp_path / world.series)
@@ -345,8 +350,18 @@ def test_distinct_counts_have_a_weekly_series(tmp_path):
         # distinct over the week: at least the busiest day, at most the days added up
         assert (week >= days.max().reindex(week.index)).all(), name
         assert (week <= days.sum().reindex(week.index)).all(), name
-    dau = totals[totals["metric"] == "dau"].set_index("date")["metric_value"]
-    assert (dau < daily[daily["metric"] == "dau"].groupby("week")["metric_value"].sum()).any()
+    name = "paying_active_users"
+    paying = totals[totals["metric"] == name].set_index("date")["metric_value"]
+    by_day = daily[daily["metric"] == name].groupby("week")["metric_value"].sum()
+    assert (paying < by_day).any()
+    # DAU over a week: its two sides summed, which is the mean of the days
+    # (every day of the smoke timeline has an active user)
+    dau = daily[daily["metric"] == "dau"]
+    assert (dau["denominator"] == 1).all()
+    assert (dau["metric_value"] == dau["numerator"]).all()
+    full = dau.groupby("week").filter(lambda g: len(g) == 7).groupby("week")
+    weekly_dau = full["numerator"].sum() / full["denominator"].sum()
+    assert np.allclose(weekly_dau, full["metric_value"].mean())
 
 
 def test_every_world_has_a_series_file(retail_set):

@@ -1401,10 +1401,25 @@ active at some point in the month (2,220 for July 2025 on White Cube against
 It is a level like `mrr`, so a week or a month is now its last day:
 `metricflow_week` is `last_day`, `matches_metricflow_week` is true for it,
 for `arpu` and for `customer_churn_rate`, and it has left the weekly series
-file (`has_weekly_series` false), whose only B2C metrics are now `dau` and
+file (`has_weekly_series` false), whose only B2C metrics were then `dau` and
 `paying_active_users`. Statements above and in §10.9 that name
 `active_subscriptions` as `distinct_over_week` describe sets built before
 this date.
+
+**DAU over a period is its mean daily value (2026-12-29).** `dau` was a
+simple distinct count of users, so MetricFlow answered a week or a month
+with the distinct users of the whole period (10,388 for May 2025 on White
+Cube, which is monthly active users) under the name DAU. It is now a ratio
+of two sums on `fct_activity_days`: `active_user_days` (one row per active
+user per day) over `days_with_activity` (a distinct count of the day, 1 on
+every day with a row). At day grain that is the day's distinct users, as
+before; over a week or a month it is the mean of the daily values (938.5
+for May 2025). `time_aggregation` is `ratio_of_sums`, `metricflow_week` is
+`ratio_of_week_inputs` and the two agree. `dau` has left the weekly series
+file, whose only B2C metric is now `paying_active_users`; its daily series
+rows now carry `numerator` and `denominator`. Statements above that name
+`dau` as `count_distinct` or `distinct_over_week` describe sets built
+before this date.
 
 **What changed in a set.** No raw table, no ground truth, no daily or weekly
 series value: a day is a day either way. In `worlds.json`, `mrr`,

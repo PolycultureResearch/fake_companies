@@ -334,9 +334,21 @@ semantic_models:
         type: categorical
     measures:
       - name: active_users
-        description: Distinct active users.
+        description: Distinct active users over the rows aggregated (wau's trailing
+          seven days). Not the measure behind dau - see active_user_days.
         agg: count_distinct
         expr: user_id
+      - name: active_user_days
+        description: Active user-days. The model has one row per active user per day, so
+          on a single day this is that day's distinct active users, and over a
+          longer period it is the daily counts added up (the dau numerator).
+        agg: sum
+        expr: 1
+      - name: days_with_activity
+        description: Days in the period on which at least one user was active (the dau
+          denominator). 1 on a single day.
+        agg: count_distinct
+        expr: event_date
       - name: paying_active_users
         description: Distinct active users on a paid plan (member-activity numerator).
         agg: count_distinct

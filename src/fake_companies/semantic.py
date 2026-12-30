@@ -204,6 +204,14 @@ class Measure:
     # instead of adding the days up. None for an additive measure.
     non_additive: str | None = None
 
+    @property
+    def counts_days(self) -> bool:
+        """A distinct count of the measure's own day: 1 on a day with rows.
+        Unlike a distinct count of entities it adds up over days (the days
+        with rows in a week are its seven daily ones), so it aggregates as a
+        sum. ``dau`` divides active user-days by it."""
+        return self.agg == "count_distinct" and self.expr == self.time_expr
+
 
 @dataclass(frozen=True)
 class Metric:
@@ -476,7 +484,8 @@ class SemanticLayer:
         - ``average``: a mean over rows. The series give its sum and row
           count as ``numerator`` / ``denominator``: sum both, then divide;
         - ``count_distinct``: distinct entities per day; the period's distinct
-          count is not derivable from the days;
+          count is not derivable from the days. (A distinct count of the day
+          itself, ``days_with_activity``, is a ``sum``: it counts days.);
         - ``rolling_window``: already a trailing window; take the last day;
         - ``derived``: recompute from its inputs after aggregating each.
         """
@@ -491,7 +500,7 @@ class SemanticLayer:
         if metric.kind == "cumulative":
             return "rolling_window"
         agg = metric.measure.agg  # type: ignore[union-attr]
-        if agg in ("sum", "sum_boolean", "count"):
+        if agg in ("sum", "sum_boolean", "count") or metric.measure.counts_days:  # type: ignore[union-attr]
             return "sum"
         if agg == "average":
             return "average"
@@ -505,8 +514,8 @@ class SemanticLayer:
         values should combine (:meth:`time_aggregation`):
 
         - ``sum_of_days``: a ``sum`` / ``count`` / ``sum_boolean`` measure,
-          summed over the week's rows. Also for a stock: MetricFlow does not
-          know MRR is a level and adds seven days of it;
+          summed over the week's rows; also a distinct count of days
+          (``days_with_activity``), which over a week is its days added up;
         - ``average_of_rows``: an ``average`` measure over the week's rows;
         - ``distinct_over_week``: an additive ``count_distinct`` measure
           over the week's rows (the weekly series file);
@@ -531,6 +540,8 @@ class SemanticLayer:
             return "last_day" if metric.period_agg == "last" else "first_day"
         if metric.measure.non_additive == "max":  # type: ignore[union-attr]
             return "last_day"
+        if metric.measure.counts_days:  # type: ignore[union-attr]
+            return "sum_of_days"
         return {
             "sum": "sum_of_days",
             "count": "sum_of_days",
@@ -660,13 +671,16 @@ class SemanticLayer:
         """Metrics whose weekly value is not derivable from their daily series.
 
         A simple ``count_distinct`` metric counts distinct entities per day;
-        MetricFlow at week grain counts them over the whole week (DAU summed
-        is not WAU). These get a weekly series of their own
+        MetricFlow at week grain counts them over the whole week (paying
+        active users summed over seven days are not the week's distinct
+        ones). These get a weekly series of their own
         (:meth:`weekly_series_from`). Not among them: a cumulative metric,
-        whose weekly value in MetricFlow is its value on a day of the week,
-        and a distinct count declared semi-additive (``active_subscriptions``:
-        a snapshot, so MetricFlow answers a week with its last day). The
-        daily series already carries both.
+        whose weekly value in MetricFlow is its value on a day of the week;
+        a distinct count declared semi-additive (``active_subscriptions``:
+        a snapshot, so MetricFlow answers a week with its last day); and a
+        distinct count of days (``days_with_activity``), which adds up. The
+        daily series already carries all three. ``dau`` is not one either:
+        it is a ratio of sums, a week's value being its mean daily value.
         """
         return sorted(
             name
@@ -675,6 +689,7 @@ class SemanticLayer:
             and m.measure is not None
             and m.measure.agg == "count_distinct"
             and m.measure.non_additive is None
+            and not m.measure.counts_days
         )
 
     def weekly_series_from(
