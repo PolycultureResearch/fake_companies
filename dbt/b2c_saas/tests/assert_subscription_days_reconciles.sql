@@ -4,7 +4,9 @@
 -- The mart builds daily state via segment explosion (lead over the event
 -- stream). Here we recompute the same quantities a different way:
 -- "latest-event-wins" — for each sampled day, take each subscription's most
--- recent event on/before that day; it is active iff that event created a plan.
+-- recent event on/before that day; it is active iff that event put it on a
+-- plan: trial_convert, direct_convert (a paid start with no trial), resurrect,
+-- upgrade or downgrade. Raw rows are deduplicated on event_id (latest load).
 -- Any day where active_subs or MRR disagree is returned (=> test fails).
 
 with sample_days as (
@@ -23,6 +25,15 @@ plan_price as (
         case when billing_period = 'annual' then price / 12.0 else price end
             as monthly_price
     from {{ source('app_db', 'plans') }}
+    qualify row_number() over (partition by plan_id order by _loaded_at desc) = 1
+
+),
+
+raw_events as (
+
+    select *
+    from {{ source('app_db', 'subscription_events') }}
+    qualify row_number() over (partition by event_id order by _loaded_at desc) = 1
 
 ),
 
@@ -38,7 +49,7 @@ raw_latest as (
             order by se.occurred_at desc, se.event_id desc
         ) as rn
     from sample_days as d
-    inner join {{ source('app_db', 'subscription_events') }} as se
+    inner join raw_events as se
         on cast(se.occurred_at as date) <= d.date_day
 
 ),
@@ -51,7 +62,7 @@ raw_active as (
         rl.to_plan_id as plan_id
     from raw_latest as rl
     where rl.rn = 1
-      and rl.event_type in ('trial_convert', 'upgrade', 'downgrade', 'resurrect')
+      and rl.event_type in ('trial_convert', 'direct_convert', 'resurrect', 'upgrade', 'downgrade')
 
 ),
 

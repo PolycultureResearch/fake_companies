@@ -3,8 +3,11 @@
 -- The active plan for each subscription is a step function driven by the
 -- event stream (subscriptions.plan_id is only the *final* plan). We rebuild it:
 -- each event sets the resulting active plan, which holds until the next event.
---   trial_convert / upgrade / downgrade / resurrect -> active on to_plan_id
---   cancel / trial_expire / trial_start             -> inactive (no plan)
+--   trial_convert / direct_convert / resurrect / upgrade / downgrade
+--                                        -> active on to_plan_id
+--   cancel / trial_expire / trial_start  -> inactive (no plan)
+-- These are the same events fct_mrr_movements prices, so the day-to-day change
+-- in MRR here equals net new MRR there (tests/assert_mrr_movements_telescope_to_mrr).
 -- Segments with an active plan are exploded across the time spine (bounded to
 -- the last observed data date), one row per active subscription per day, and
 -- carry that day's monthly-equivalent MRR contribution.
@@ -16,7 +19,7 @@ with events as (
         occurred_at,
         event_date,
         case
-            when event_type in ('trial_convert', 'upgrade', 'downgrade', 'resurrect')
+            when event_type in ('trial_convert', 'direct_convert', 'resurrect', 'upgrade', 'downgrade')
                 then to_plan_id
             else null
         end as active_plan_id
