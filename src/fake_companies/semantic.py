@@ -465,9 +465,9 @@ class SemanticLayer:
 
         - ``sum``: add the days up;
         - ``end_of_period``: a stock (a level, not a flow): take the last day.
-          The semantic YAML cannot say this — a stock is a ``sum`` or a
-          ``count_distinct`` over a one-row-per-entity-per-day model — so the
-          vertical names its stocks (``stocks``);
+          The vertical names its stocks (``stocks``): a snapshot measure
+          says so in the YAML (``non_additive_dimension``), a running total
+          (a cumulative metric) does not;
         - ``ratio_of_sums``: sum ``numerator`` and ``denominator``, then divide;
         - ``ratio_of_aggregates``: a ratio with a side that is not a sum
           (``customer_churn_rate`` divides churned subscriptions, a flow, by
@@ -508,8 +508,8 @@ class SemanticLayer:
           summed over the week's rows. Also for a stock: MetricFlow does not
           know MRR is a level and adds seven days of it;
         - ``average_of_rows``: an ``average`` measure over the week's rows;
-        - ``distinct_over_week``: a ``count_distinct`` measure over the
-          week's rows (the weekly series file);
+        - ``distinct_over_week``: an additive ``count_distinct`` measure
+          over the week's rows (the weekly series file);
         - ``min_over_week`` / ``max_over_week``;
         - ``last_day``: a cumulative metric declaring ``period_agg: last``,
           or a snapshot measure declared semi-additive
@@ -661,16 +661,20 @@ class SemanticLayer:
 
         A simple ``count_distinct`` metric counts distinct entities per day;
         MetricFlow at week grain counts them over the whole week (DAU summed
-        is not WAU, and active subscriptions on the last day are not the
-        subscriptions active at some point in the week). These get a weekly
-        series of their own (:meth:`weekly_series_from`). Cumulative metrics
-        are not among them: MetricFlow's weekly value of one is its value on
-        a day of the week, which the daily series already carries.
+        is not WAU). These get a weekly series of their own
+        (:meth:`weekly_series_from`). Not among them: a cumulative metric,
+        whose weekly value in MetricFlow is its value on a day of the week,
+        and a distinct count declared semi-additive (``active_subscriptions``:
+        a snapshot, so MetricFlow answers a week with its last day). The
+        daily series already carries both.
         """
         return sorted(
             name
             for name, m in self.metrics.items()
-            if m.kind == "simple" and m.measure is not None and m.measure.agg == "count_distinct"
+            if m.kind == "simple"
+            and m.measure is not None
+            and m.measure.agg == "count_distinct"
+            and m.measure.non_additive is None
         )
 
     def weekly_series_from(

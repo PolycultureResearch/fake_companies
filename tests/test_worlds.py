@@ -285,15 +285,17 @@ def test_stocks_and_windows_are_marked_in_the_manifest(tmp_path):
     assert mfw["dau"] == ("distinct_over_week", False)
     assert mfw["new_mrr"] == ("sum_of_days", True)
     assert mfw["visit_signup_rate"] == ("ratio_of_week_inputs", True)
-    assert mfw["customer_churn_rate"] == ("ratio_of_week_inputs", False)
-    assert mfw["arpu"] == ("derived_of_week_inputs", False)
+    # active_subscriptions is a snapshot too, so everything built on it agrees
+    assert mfw["active_subscriptions"] == ("last_day", True)
+    assert mfw["customer_churn_rate"] == ("ratio_of_week_inputs", True)
+    assert mfw["arpu"] == ("derived_of_week_inputs", True)
     churn = next(m for m in manifest.metrics if m.name == "customer_churn_rate")
-    # the business rule takes the last day's active subscriptions; MetricFlow
-    # takes the week's distinct ones, which the weekly series file serves
+    # the business rule takes the last day's active subscriptions, and so
+    # does MetricFlow
     assert churn.input_time_aggregation["denominator"] == "end_of_period"
     assert churn.input_metricflow_week == {
         "numerator": "sum_of_days",
-        "denominator": "distinct_over_week",
+        "denominator": "last_day",
     }
     world = manifest.worlds[0]
     assert world.path is None and world.series == "baseline/s0/null.series.parquet"
@@ -307,16 +309,16 @@ def test_stocks_and_windows_are_marked_in_the_manifest(tmp_path):
 
 
 def test_distinct_counts_have_a_weekly_series(tmp_path):
-    """DAU summed over a week is not the week's distinct users, and active
-    subscriptions on Sunday are not the subscriptions active during the week:
-    those weekly numbers come from their own file (MetricFlow's
-    metric_time__week; tests/test_semantic_matches_metricflow.py holds it to
-    mf query)."""
+    """DAU summed over a week is not the week's distinct users: that weekly
+    number comes from its own file (MetricFlow's metric_time__week;
+    tests/test_semantic_matches_metricflow.py holds it to mf query). Active
+    subscriptions are a snapshot, so their week is the last day's count and
+    the daily series already has it."""
     manifest = build_world_set(
         REPO_ROOT / "configs" / "smoke_90d.yaml", tmp_path, seeds=[0], null=True, raw=False
     )
     weekly_names = {m.name for m in manifest.metrics if m.has_weekly_series}
-    assert weekly_names == {"active_subscriptions", "dau", "paying_active_users"}
+    assert weekly_names == {"dau", "paying_active_users"}
     world = manifest.worlds[0]
     assert world.weekly_series == "baseline/s0/null.weekly_series.parquet"
     weekly = pd.read_parquet(tmp_path / world.weekly_series)

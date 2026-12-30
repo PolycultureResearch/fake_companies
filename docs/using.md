@@ -364,12 +364,13 @@ says how each metric combines over time:
 
 `metrics[].measure_agg` is the measure's own aggregation. A stock with
 `measure_agg: count_distinct` (`active_subscriptions`) is the distinct count
-on each day; its end-of-week value is the last day's count, which is not what
-MetricFlow returns at week grain (distinct over the whole week).
+on each day; its end-of-week value is the last day's count, which is also what
+MetricFlow returns at week and month grain (the measure is semi-additive).
 
-**`*.weekly_series.parquet`** answers those numbers. For every metric with
-`metrics[].has_weekly_series` (the simple `count_distinct` ones: `dau`,
-`paying_active_users`, `active_subscriptions` in B2C; other verticals have
+**`*.weekly_series.parquet`** answers the distinct counts that are not
+snapshots. For every metric with
+`metrics[].has_weekly_series` (the additive simple `count_distinct` ones: `dau`
+and `paying_active_users` in B2C; other verticals have
 none and their worlds have no such file) it holds MetricFlow's
 `metric_time__week` value: `date` (the Monday starting the week), `metric`,
 `dimension`, `value`, `metric_value`, and `days`, the timeline days in that
@@ -387,17 +388,18 @@ both: `metrics[].metricflow_week` is MetricFlow's rule (`sum_of_days`,
 `average_of_rows`, `distinct_over_week`, `last_day`, `first_day`,
 `ratio_of_week_inputs`, `derived_of_week_inputs`, `min_over_week`,
 `max_over_week`) and `matches_metricflow_week` says whether the two agree.
-They agree for every stock: the snapshot measures (`mrr`, `open_deals`,
-`open_pipeline_value`) declare `non_additive_dimension` and the cumulative
+They agree for every stock: the snapshot measures (`mrr`,
+`active_subscriptions`, `open_deals`, `open_pipeline_value`) declare
+`non_additive_dimension` and the cumulative
 ones (`customer_base`, `trade_inventory_build`, `wau`) declare `period_agg:
 last`, so MetricFlow answers a week or a month with its last day
-(`last_day`). They do not for distinct counts and the ratios built on them
-(`arpu`, `customer_churn_rate`).
+(`last_day`). They do not for the additive distinct counts (`dau`,
+`paying_active_users`).
 For a ratio or derived metric, `input_metricflow_week` gives each input's
-MetricFlow rule: `customer_churn_rate`'s denominator is `distinct_over_week`,
-so MetricFlow's weekly rate divides by the week's distinct active
-subscriptions from the weekly series file, not by the last day's count that
-`input_time_aggregation` (`end_of_period`) gives. Months are not served.
+MetricFlow rule: `customer_churn_rate`'s denominator and `arpu`'s are
+`last_day`, the same last-day count of active subscriptions that
+`input_time_aggregation` (`end_of_period`) gives, so both agree with
+MetricFlow at week and month grain.
 
 **Read the measured numbers as effect plus noise.** A single world and its null
 twin share a seed, but most entity builders draw for the whole timeline from one

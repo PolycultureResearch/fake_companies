@@ -99,7 +99,8 @@ _ROOTS: list[RootRule] = [
 
 
 # Metrics that are levels, not flows: over a week or a month take the last
-# day, do not add the days up. (The semantic YAML cannot express this.)
+# day, do not add the days up. Both measures are declared semi-additive in
+# the semantic YAML (non_additive_dimension), so MetricFlow answers the same.
 STOCK_METRICS: frozenset[str] = frozenset({"mrr", "active_subscriptions"})
 
 

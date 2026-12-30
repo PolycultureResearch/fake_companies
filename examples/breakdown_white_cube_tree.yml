@@ -291,7 +291,7 @@ metrics:
       country: user__country
 
   - name: active_subscriptions
-    description: "Distinct paid subscriptions active during the week"
+    description: "Paid subscriptions active on the week's last day"
     source: white_cube.metrics.active_subscriptions
     grain: week
     kind: stock
