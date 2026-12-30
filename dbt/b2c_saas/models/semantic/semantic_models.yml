@@ -242,7 +242,8 @@ semantic_models:
 
   - name: subscription_renewals
     description: Renewals that came due - one row per paid subscription per billing
-      term ended (30 days monthly, 365 days annual, from its paid start),
+      term ended (a calendar month on a monthly plan, a year on an annual plan,
+      on the anniversary of its paid start),
       bucketed by the renewal date.
     model: ref('fct_subscription_renewals')
     defaults:

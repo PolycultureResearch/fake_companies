@@ -4,9 +4,11 @@
 -- started_at, canceled_at and plan. Any renewal date where the two disagree is
 -- returned.
 --
--- From the row: a paid subscription that lasted d days of term length P began
--- ceil(d / P) terms. Each ends in a renewal on started_at + k * P, and the
--- last one is churned when the subscription has cancelled.
+-- From the row: term k of a paid subscription runs from started_at + (k - 1)
+-- periods to started_at + k periods, a period being one calendar month on a
+-- monthly plan and one year on an annual plan. Every term that began before
+-- the subscription ended (and always the first) ends in a renewal, and that
+-- renewal is churned when the cancel came on or before it.
 with subs as (
 
     select *
@@ -19,7 +21,7 @@ plans as (
 
     select
         plan_id,
-        case when billing_period = 'annual' then 365 else 30 end as term_days
+        case when billing_period = 'annual' then 12 else 1 end as term_months
     from {{ source('app_db', 'plans') }}
     qualify row_number() over (partition by plan_id order by _loaded_at desc) = 1
 
@@ -38,7 +40,7 @@ paid as (
         s.subscription_id,
         s.started_at,
         s.canceled_at,
-        p.term_days
+        p.term_months
     from subs as s
     inner join plans as p on s.plan_id = p.plan_id
     where s.started_at is not null
@@ -48,22 +50,22 @@ paid as (
 raw_renewals as (
 
     select
-        cast(x.started_at + k.k * x.term_days * interval 1 day as date) as renewal_date,
+        cast(x.started_at + to_months(cast(k.k * x.term_months as integer)) as date) as renewal_date,
         case
             when x.canceled_at is not null
-                and x.canceled_at <= x.started_at + k.k * x.term_days * interval 1 day
+                and x.canceled_at <= x.started_at + to_months(cast(k.k * x.term_months as integer))
             then 1 else 0
         end as is_churned
     from paid as x
-    cross join generate_series(1, 1000) as k (k)
+    cross join generate_series(1, 600) as k (k)
     where
         -- term k began before the subscription ended
         (
             x.canceled_at is null
-            or x.started_at + (k.k - 1) * x.term_days * interval 1 day < x.canceled_at
+            or x.started_at + to_months(cast((k.k - 1) * x.term_months as integer)) < x.canceled_at
             or k.k = 1
         )
-        and cast(x.started_at + k.k * x.term_days * interval 1 day as date)
+        and cast(x.started_at + to_months(cast(k.k * x.term_months as integer)) as date)
             <= (select last_renewal_date from last_day)
 
 ),

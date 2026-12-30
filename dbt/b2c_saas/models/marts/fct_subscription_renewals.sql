@@ -7,14 +7,21 @@
 --   Paid start   The subscription's trial_convert, direct_convert or resurrect
 --                event. A subscription has one; a resurrect opens a new
 --                subscription_id, so it starts a new first term.
---   Term         A billing period: 30 days on a monthly plan, 365 days on an
---                annual plan, the periods billing.invoices is issued on. Term k
---                runs from paid start + (k - 1) terms up to paid start + k
---                terms. Terms are anchored on the paid start and nothing moves
---                the anchor: an upgrade or downgrade changes the plan, not the
---                renewal date. (Plan changes never switch billing period here;
---                tests/assert_plan_changes_keep_billing_period fails if one does.)
---   Renewal      The instant a term ends, paid start + k terms. The
+--   Term         A billing period, counted in calendar time from the paid
+--                start: one month on a monthly plan, one year on an annual
+--                plan. Term k runs from paid start + (k - 1) periods up to
+--                paid start + k periods, at the paid start's time of day.
+--                A day the month does not have is the month's last day: a
+--                Jan 31 start renews Feb 28 (or 29), then Mar 31, and a Feb 29
+--                start renews Feb 28 in a common year. Every term is counted
+--                from the paid start, so the anchor day never drifts, and
+--                nothing moves the anchor: an upgrade or downgrade changes the
+--                plan and leaves the renewal date alone. (Plan changes never
+--                switch billing period here;
+--                tests/assert_plan_changes_keep_billing_period fails if one
+--                does.) These are the instants billing.invoices is issued on;
+--                tests/assert_renewals_match_invoice_periods checks it.
+--   Renewal      The instant a term ends, paid start + k periods. The
 --                subscription is up for renewal on that date: it either
 --                renews (a new term starts, and billing issues an invoice) or
 --                it has cancelled.
@@ -78,7 +85,7 @@ subscriptions as (
         s.started_at,
         c.canceled_at,
         p.billing_period,
-        case when p.billing_period = 'annual' then 365 else 30 end as term_days,
+        case when p.billing_period = 'annual' then 12 else 1 end as term_months,
         -- the paid spell ends at the cancel, or is still running the day after
         -- the last observed date
         coalesce(c.canceled_at, cast(b.max_date + 1 as timestamp)) as spell_end_at
@@ -89,6 +96,19 @@ subscriptions as (
 
 ),
 
+candidates as (
+
+    -- The last term that can have begun before the spell ended is the one
+    -- whose start falls in the spell end's calendar month, or the last one
+    -- before that month.
+    select
+        *,
+        cast(floor(datediff('month', started_at, spell_end_at) / term_months) as integer)
+            as periods_to_end_month
+    from subscriptions
+
+),
+
 counted as (
 
     -- terms that began before the spell ended; a cancel falls in the last one
@@ -96,9 +116,14 @@ counted as (
         *,
         greatest(
             1,
-            cast(ceil(epoch(spell_end_at - started_at) / (term_days * 86400.0)) as integer)
+            periods_to_end_month
+            + case
+                when started_at + to_months(periods_to_end_month * term_months) < spell_end_at
+                    then 1
+                else 0
+            end
         ) as terms_started
-    from subscriptions
+    from candidates
 
 ),
 
@@ -118,10 +143,10 @@ renewals as (
         t.user_id,
         t.term_number,
         t.billing_period,
-        t.term_days,
-        t.started_at + (t.term_number - 1) * t.term_days * interval 1 day as term_start_at,
-        t.started_at + t.term_number * t.term_days * interval 1 day       as renewal_at,
-        t.canceled_at is not null and t.term_number = t.terms_started    as is_churned,
+        t.term_months,
+        t.started_at + to_months((t.term_number - 1) * t.term_months) as term_start_at,
+        t.started_at + to_months(t.term_number * t.term_months)       as renewal_at,
+        t.canceled_at is not null and t.term_number = t.terms_started as is_churned,
         t.canceled_at
     from terms as t
 
@@ -170,7 +195,7 @@ select
     rp.plan_id,
     p.plan_name as plan,
     r.billing_period,
-    r.term_days,
+    r.term_months,
     case when r.is_churned then r.canceled_at end as canceled_at,
     case when r.is_churned then 1 else 0 end as is_churned,
     case when r.is_churned then 0 else 1 end as is_renewed

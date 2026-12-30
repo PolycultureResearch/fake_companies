@@ -1,5 +1,5 @@
 -- fct_subscription_renewals measures every term of a subscription with the
--- billing period of the plan it started on (30 days monthly, 365 days annual).
+-- billing period of the plan it started on (one calendar month on a monthly plan, one year on an annual plan).
 -- That holds only while an upgrade or downgrade stays within one billing
 -- period. A plan change that switches between monthly and annual is returned
 -- here and fails the test: the renewal dates after it would need a rule this

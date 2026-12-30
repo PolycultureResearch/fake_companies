@@ -251,8 +251,9 @@ metrics:
 
   - name: subscriptions_up_for_renewal
     description: Subscriptions whose billing term ended in the period - the accounts that
-      could have churned. A term is 30 days on a monthly plan and 365 days on an
-      annual plan, counted from the subscription's paid start. By renewal date.
+      could have churned. A term is one calendar month on a monthly plan and one
+      year on an annual plan, so a renewal falls on the anniversary of the
+      subscription's paid start. By renewal date.
     type: simple
     label: Subscriptions Up For Renewal
     type_params:

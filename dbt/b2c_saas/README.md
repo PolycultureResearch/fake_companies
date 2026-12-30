@@ -91,9 +91,14 @@ Two rates, because they answer different questions.
   - A subscription's paid term starts at its `trial_convert`, `direct_convert`
     or `resurrect` event. A resurrect opens a new `subscription_id`, so it
     starts a new first term.
-  - A term is 30 days on a monthly plan and 365 days on an annual plan, the
-    periods `billing.invoices` is issued on. Renewal `k` falls on paid start +
-    `k` terms. Upgrades and downgrades change the plan and leave the renewal
+  - A term is one calendar month on a monthly plan and one year on an annual
+    plan, so a renewal falls on the anniversary of the paid start: the same
+    day of the month (or the same date next year) at the same time of day.
+    A day the month does not have becomes the month's last day: a Jan 31
+    start renews Feb 28 or 29, then Mar 31, and a Feb 29 start renews Feb 28
+    in a common year. Renewal `k` falls on paid start + `k` periods, always
+    counted from the paid start. `billing.invoices` is issued on the same
+    instants (`tests/assert_renewals_match_invoice_periods.sql`). Upgrades and downgrades change the plan and leave the renewal
     dates where they were; they never switch billing period in this data
     (`tests/assert_plan_changes_keep_billing_period.sql` fails if one does).
   - A subscription is up for renewal in a period when one of its renewal dates
