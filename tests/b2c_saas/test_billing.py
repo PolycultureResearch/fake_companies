@@ -87,3 +87,91 @@ def test_failure_code_nullity(smoke_run):
     ok = pay["status"] == "succeeded"
     assert pay.loc[ok, "failure_code"].isna().all()
     assert pay.loc[~ok, "failure_code"].notna().all()
+
+
+def _expected_period_starts(subs: pd.DataFrame, plans: pd.DataFrame, timeline_end) -> pd.DataFrame:
+    """Every period start a paid subscription should be invoiced on, computed
+    with DuckDB's calendar arithmetic (the engine the dbt marts run on):
+    paid start + k months (or years), for every k whose start is before the
+    spell ends, and always k = 0."""
+    import duckdb
+
+    con = duckdb.connect()
+    con.register("subs", subs)
+    con.register("plans", plans)
+    return con.execute(
+        """
+        with paid as (
+            select
+                s.subscription_id,
+                cast(s.started_at as timestamp) as started_at,
+                coalesce(cast(s.canceled_at as timestamp), cast(? as timestamp)) as end_at,
+                case when p.billing_period = 'annual' then 12 else 1 end as term_months
+            from subs as s
+            inner join plans as p on s.plan_id = p.plan_id
+            where s.started_at is not null
+        )
+        select
+            subscription_id,
+            started_at + to_months(cast(k * term_months as integer)) as period_start,
+            started_at + to_months(cast((k + 1) * term_months as integer)) as period_end
+        from paid
+        cross join generate_series(0, 400) as g (k)
+        where k = 0 or started_at + to_months(cast(k * term_months as integer)) < end_at
+        order by 1, 2
+        """,
+        [timeline_end],
+    ).df()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        "configs/smoke_90d.yaml",  # Jan to Mar 2024: Jan 29-31 starts renew on Feb 29
+        pytest.param("configs/white_cube_b2c_app.yaml", marks=pytest.mark.slow),
+    ],
+)
+def test_invoices_fall_on_calendar_anniversaries(config):
+    """An invoice is issued at the paid start and on each calendar anniversary
+    of it (monthly: same day of the month; annual: same date next year), at
+    the same time of day, with a missing day becoming the month's last day.
+    The generator's numpy month arithmetic must match DuckDB's exactly,
+    because fct_subscription_renewals derives renewal instants in DuckDB."""
+    r = generate(load_config(config))
+    inv = r.frames["billing.invoices"].drop_duplicates("invoice_id")
+    subs = r.frames["app_db.subscriptions"].drop_duplicates("subscription_id")
+    plans = r.frames["app_db.plans"].drop_duplicates("plan_id")
+    timeline_end = pd.Timestamp(r.calendar.end) + pd.Timedelta(days=1)
+
+    want = _expected_period_starts(subs, plans, timeline_end)
+    got = (
+        inv[["subscription_id", "issued_at", "period_start", "period_end"]]
+        .sort_values(["subscription_id", "issued_at"])
+        .reset_index(drop=True)
+    )
+    assert len(got) == len(want)
+    assert (got["subscription_id"].to_numpy() == want["subscription_id"].to_numpy()).all()
+    assert (pd.to_datetime(got["issued_at"]).to_numpy() == want["period_start"].to_numpy()).all()
+    assert (pd.to_datetime(got["period_start"]) == want["period_start"].dt.normalize()).all()
+    assert (pd.to_datetime(got["period_end"]) == want["period_end"].dt.normalize()).all()
+
+
+def test_add_months_clamps_to_month_end():
+    import numpy as np
+
+    from fake_companies.verticals.b2c_saas.entities.billing import _add_months
+
+    start = np.array(
+        ["2024-01-31T10:20:30", "2024-02-29T00:00:00", "2025-08-31T23:59:59"],
+        dtype="datetime64[s]",
+    )
+    # Jan 31 -> Feb 29 (leap year), then Mar 31: anchored on the start day.
+    assert _add_months(start[:1], np.array([1]))[0] == np.datetime64("2024-02-29T10:20:30")
+    assert _add_months(start[:1], np.array([2]))[0] == np.datetime64("2024-03-31T10:20:30")
+    assert _add_months(start[:1], np.array([13]))[0] == np.datetime64("2025-02-28T10:20:30")
+    # Feb 29 + 1 year -> Feb 28; + 4 years -> Feb 29 again.
+    assert _add_months(start[1:2], np.array([12]))[0] == np.datetime64("2025-02-28T00:00:00")
+    assert _add_months(start[1:2], np.array([48]))[0] == np.datetime64("2028-02-29T00:00:00")
+    # Aug 31 -> Sep 30 -> Oct 31, across a year end.
+    assert _add_months(start[2:], np.array([1]))[0] == np.datetime64("2025-09-30T23:59:59")
+    assert _add_months(start[2:], np.array([5]))[0] == np.datetime64("2026-01-31T23:59:59")

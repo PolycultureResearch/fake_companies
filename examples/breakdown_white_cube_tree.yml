@@ -2,8 +2,13 @@
 #
 # Adopted from Breakdown's demo tree (breakdown repo, demo/white_cube_tree.yml
 # at 0a054c2), which the evaluation runner already scores against and which
-# has been through several reviews; this copy differs only in this header and
-# the provider block, which points at this repo's dbt project. Keep the two
+# has been through several reviews; this copy differs in this header, in
+# the provider block, which points at this repo's dbt project, and since
+# 2026-12-29 in the churn branch: customer_churn_rate became the renewal-based
+# rate in the semantic layer, so the tree's rate node is daily_churn_rate and
+# cancellations are subscription_day_count * daily_churn_rate (see
+# docs/canonical_trees.md). That edit has not been run through Breakdown, and
+# the demo tree there still names customer_churn_rate. Keep the two
 # in step: a change to either changes every White Cube score (Breakdown's
 # evaluation spec §4.3). docs/canonical_trees.md reviews it beside the other
 # three and lists what it would change.
@@ -312,10 +317,10 @@ metrics:
     direction: up_is_good
     no_denominator: >-
       The true denominator is member-days (one per active subscription per
-      day), which is deliberately not a tree metric; weighting by weekly
-      active_subscriptions instead would claim an identity that does not
-      close, since a week's distinct subscriptions is not seven days of
-      member-days.
+      day; subscription_day_count below, which this node deliberately does
+      not bind as a denominator); weighting by weekly active_subscriptions
+      instead would claim an identity that does not close, since a week-end
+      count of subscriptions is not seven days of member-days.
     # A share all the same, and this is the node that proves the two questions
     # are separate: it has no denominator the tree can name, and it is still a
     # proportion of member-days that cannot pass 1. Undeclared, a +300% what-if
@@ -326,9 +331,32 @@ metrics:
       style: percent
       decimals: 1
 
-  - name: customer_churn_rate
-    description: "Share of active subscriptions that cancelled"
-    source: white_cube.metrics.customer_churn_rate
+  # Member-days: one per active subscription per day. The exposure the
+  # per-day churn rate divides by, so cancellations are exactly
+  # subscription_day_count * daily_churn_rate at any grain. The base growing
+  # shows here; the rate rising shows on daily_churn_rate.
+  - name: subscription_day_count
+    description: "Subscription-days in the week (one per active subscription per day)"
+    source: white_cube.metrics.subscription_day_count
+    grain: week
+    direction: up_is_good
+    parents: [active_subscriptions]
+    format:
+      style: number
+      unit: subscription-days / week
+      decimals: 0
+    dimensions:
+      plan: subscription_day__plan
+      country: user__country
+
+  # The per-day rate, not customer_churn_rate. customer_churn_rate (churned
+  # over up for renewal) counts a cancel on the renewal date it prevented, up
+  # to a billing term after the cancel, so it does not multiply with anything
+  # to give the week's cancellations. This one counts cancels on the day they
+  # happen.
+  - name: daily_churn_rate
+    description: "Cancellations per subscription-day: the chance an active subscription cancels on a given day"
+    source: white_cube.metrics.daily_churn_rate
     grain: week
     kind: rate
     direction: down_is_good
@@ -339,32 +367,34 @@ metrics:
     parents: [member_activity_rate]
     priors:
       coefficient:
-        # Weekly churn points per point of member activity; negative.
+        # Daily churn points per point of member activity; negative. (A
+        # seventh of the weekly-rate prior this node had when it divided the
+        # week's cancels by active subscriptions.)
         distribution: "Normal"
-        params: { mu: -0.02, sigma: 0.02 }
+        params: { mu: -0.003, sigma: 0.003 }
     expected_signs: { member_activity_rate: negative }
-    # A share of the active base: at most all of it cancels, and none of it is
-    # a negative cancellation. The floor was already flagged from history
-    # ("never been negative"); declaring the share makes it the tree's claim
-    # rather than an inference from the sample, and adds the ceiling.
+    # A share of subscription-days: at most every one ends in a cancel, and
+    # none is a negative cancellation. The floor was already flagged from
+    # history ("never been negative"); declaring the share makes it the tree's
+    # claim rather than an inference from the sample, and adds the ceiling.
     share: true
     format:
       style: percent
-      decimals: 2
+      decimals: 3
     # plan is deliberately absent: this ratio spans two semantic models whose
     # plan dimensions are distinct (mrr_movement__plan vs subscription_day__plan),
     # so MetricFlow exposes only the dimensions reachable from both via `user`.
     # Slice churned_mrr by plan instead — same story, in dollars.
     dimensions:
-      country: { source: user__country, weight: active_subscriptions }
+      country: { source: user__country, weight: subscription_day_count }
 
   - name: churned_subscriptions
     description: "Subscriptions cancelled during the week"
     source: white_cube.metrics.churned_subscriptions
     grain: week
     direction: down_is_good
-    formula: "active_subscriptions * customer_churn_rate"
-    parents: [active_subscriptions, customer_churn_rate]
+    formula: "subscription_day_count * daily_churn_rate"
+    parents: [subscription_day_count, daily_churn_rate]
     format:
       style: number
       unit: cancellations / week

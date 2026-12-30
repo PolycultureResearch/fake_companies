@@ -273,7 +273,7 @@ bytes, whichever other worlds are in the set.
 - `root_metric_rate`: when the root is a rate's numerator count (a
   `return_rate.<category>` anomaly roots at `returned_units`, a `churn.<plan>`
   anomaly at `churned_subscriptions`, because MetricFlow cannot slice those
-  ratios), the rate itself (`return_rate`, `customer_churn_rate`). A tree whose
+  ratios), the rate itself (`return_rate`, `daily_churn_rate`). A tree whose
   node is the rate matches on this. Null otherwise. Written by every run.
 - `metrics_moved`: every metric whose total moved, declared or not. `[]` means
   the anomaly moved no metric — true of most data-quality anomalies, whose
@@ -352,8 +352,8 @@ says how each metric combines over time:
 - `ratio_of_sums`: sum `numerator` and `denominator`, then divide (never
   average daily ratios); `average` works the same way from its sides;
 - `ratio_of_aggregates`: a ratio with a side that is not a sum.
-  `customer_churn_rate` divides churned subscriptions (a flow) by active
-  subscriptions (a stock); aggregate each side by
+  Meridian's `avg_open_deal_value` divides open pipeline value by open deals
+  (two stocks); aggregate each side by
   `metrics[].input_time_aggregation` and then divide;
 - `derived`: aggregate each input by `input_time_aggregation`, then evaluate
   `formula`, a tree of `{"metric"}`, `{"const"}` and `{"op", "args"}` nodes
@@ -399,10 +399,12 @@ last`, so MetricFlow answers a week or a month with its last day
 (`last_day`). They do not for the additive distinct count
 (`paying_active_users`). `dau` agrees: it is a ratio of sums.
 For a ratio or derived metric, `input_metricflow_week` gives each input's
-MetricFlow rule: `customer_churn_rate`'s denominator and `arpu`'s are
+MetricFlow rule: `arpu`'s denominator is
 `last_day`, the same last-day count of active subscriptions that
-`input_time_aggregation` (`end_of_period`) gives, so both agree with
-MetricFlow at week and month grain.
+`input_time_aggregation` (`end_of_period`) gives, so it agrees with
+MetricFlow at week and month grain. Both churn rates (`customer_churn_rate`,
+churned renewals over renewals due, and `daily_churn_rate`, cancels over
+subscription-days) are ratios of sums.
 
 **Read the measured numbers as effect plus noise.** A single world and its null
 twin share a seed, but most entity builders draw for the whole timeline from one
@@ -438,7 +440,7 @@ repo checkout but not the dbt extra. `--no-effects` skips them.
 `signup_sessions`, `visit_signup_rate`, `trials_started`, `trial_conversion_rate`,
 `new_subscriptions`, `churned_subscriptions`, `active_subscriptions`, `mrr`,
 `new_mrr`, `expansion_mrr`, `contraction_mrr`, `churned_mrr`, `arpu`,
-`customer_churn_rate`, `dau`, `wau`, `product_events`, `revenue`,
+`customer_churn_rate`, `daily_churn_rate`, `dau`, `wau`, `product_events`, `revenue`,
 `payment_failure_rate`. Dimensions where grain allows: `plan`, `signup_channel`,
 `country`, `device`.
 

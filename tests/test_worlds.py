@@ -291,16 +291,16 @@ def test_stocks_and_windows_are_marked_in_the_manifest(tmp_path):
     assert mfw["visit_signup_rate"] == ("ratio_of_week_inputs", True)
     # active_subscriptions is a snapshot too, so everything built on it agrees
     assert mfw["active_subscriptions"] == ("last_day", True)
-    assert mfw["customer_churn_rate"] == ("ratio_of_week_inputs", True)
     assert mfw["arpu"] == ("derived_of_week_inputs", True)
-    churn = next(m for m in manifest.metrics if m.name == "customer_churn_rate")
+    arpu = next(m for m in manifest.metrics if m.name == "arpu")
     # the business rule takes the last day's active subscriptions, and so
     # does MetricFlow
-    assert churn.input_time_aggregation["denominator"] == "end_of_period"
-    assert churn.input_metricflow_week == {
-        "numerator": "sum_of_days",
-        "denominator": "last_day",
-    }
+    assert arpu.input_time_aggregation["active_subscriptions"] == "end_of_period"
+    assert arpu.input_metricflow_week == {"mrr": "last_day", "active_subscriptions": "last_day"}
+    # both churn rates are flows over flows: sums on each side, at any grain
+    for name in ("customer_churn_rate", "daily_churn_rate"):
+        assert mfw[name] == ("ratio_of_week_inputs", True), name
+        assert agg[name] == "ratio_of_sums", name
     world = manifest.worlds[0]
     assert world.path is None and world.series == "baseline/s0/null.series.parquet"
     files = sorted(p.name for p in (tmp_path / "baseline" / "s0").iterdir())
@@ -469,19 +469,33 @@ def test_weekly_average_from_the_series_sides(retail_set):
 
 
 def test_manifest_says_how_each_side_of_a_ratio_aggregates(tmp_path):
-    """customer_churn_rate divides a flow by a stock: summing both sides over
-    a week is wrong by about a factor of seven, and the manifest says so."""
+    """The manifest names each side of a ratio and how it aggregates. Both
+    churn rates divide a count of events by a count of exposure, so each side
+    is a sum: churned renewals over renewals due, and cancels over
+    subscription-days."""
     manifest = build_world_set(
         REPO_ROOT / "configs" / "smoke_90d.yaml", tmp_path, seeds=[0], null=True, raw=False
     )
     by_name = {m.name: m for m in manifest.metrics}
     churn = by_name["customer_churn_rate"]
-    assert churn.time_aggregation == "ratio_of_aggregates"
+    assert churn.time_aggregation == "ratio_of_sums"
     assert churn.inputs == {
-        "numerator": "churned_subscriptions",
-        "denominator": "active_subscriptions",
+        "numerator": "churned_renewals",
+        "denominator": "subscriptions_up_for_renewal",
     }
-    assert churn.input_time_aggregation == {"numerator": "sum", "denominator": "end_of_period"}
+    assert churn.input_time_aggregation == {"numerator": "sum", "denominator": "sum"}
+    assert churn.dimensions == {
+        "billing_period": "renewal__billing_period",
+        "plan": "renewal__plan",
+    }
+    daily = by_name["daily_churn_rate"]
+    assert daily.time_aggregation == "ratio_of_sums"
+    assert daily.inputs == {
+        "numerator": "churned_subscriptions",
+        "denominator": "subscription_day_count",
+    }
+    # its sides sit on two semantic models: sliceable here, not by one mf id
+    assert daily.dimensions == {"plan": None}
     rate = by_name["visit_signup_rate"]
     assert rate.time_aggregation == "ratio_of_sums"
     assert rate.input_time_aggregation == {"numerator": "sum", "denominator": "sum"}

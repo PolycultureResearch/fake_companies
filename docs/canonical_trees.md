@@ -376,12 +376,30 @@ five retailers.
 
 ## White Cube (b2c_saas)
 
-Adopted verbatim from Breakdown's `demo/white_cube_tree.yml` (only the
-header and provider differ). It is the tree the runner already scores
+Adopted from Breakdown's `demo/white_cube_tree.yml` (the header and provider
+differ, and since 2026-12-29 the churn branch, below). It is the tree the runner already scores
 against, it has been reviewed more than any other, and the old example here
 (MRR = ARPU × active subscriptions as apex, new MRR learned from counts) was
 weaker on every count. Its config cannot gain anomalies without moving the
 pinned golden hashes, so its scenario gaps below stay gaps.
+
+**Churn branch (2026-12-29).** The semantic layer now has two churn rates.
+`customer_churn_rate` is renewal-based: subscriptions up for renewal in the
+period that had cancelled, over all those up for renewal, with a cancel
+counted on the renewal date it prevented. `daily_churn_rate` is cancels over
+subscription-days, counted on the day of the cancel. The tree's rate node
+was `customer_churn_rate` when that name meant the week's cancels over
+active subscriptions, with `churned_subscriptions = active_subscriptions ×
+customer_churn_rate`. Under the new meaning that product is not the week's
+cancellations, so the copy here uses the per-day rate:
+`churned_subscriptions = subscription_day_count × daily_churn_rate`, exact at
+any grain, with a new `subscription_day_count` node (member-days) whose
+parent is `active_subscriptions`. The coefficient prior on
+`member_activity_rate → daily_churn_rate` is the old weekly one divided by
+seven. This edit has not been run through Breakdown, and Breakdown's demo
+tree must change in step before White Cube scores are compared again. The
+ground-truth `root_metric_rate` of a `churn.<plan>` anomaly is now
+`daily_churn_rate`.
 
 Proposed, not made: carry `mrr` as a stock beside `active_subscriptions`
 (today the tree explains flows only, so an analyst asking "why is MRR lower

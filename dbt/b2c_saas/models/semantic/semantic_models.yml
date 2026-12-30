@@ -240,6 +240,45 @@ semantic_models:
         agg: sum
         expr: 1
 
+  - name: subscription_renewals
+    description: Renewals that came due - one row per paid subscription per billing
+      term ended (a calendar month on a monthly plan, a year on an annual plan,
+      on the anniversary of its paid start),
+      bucketed by the renewal date.
+    model: ref('fct_subscription_renewals')
+    defaults:
+      agg_time_dimension: renewal_date
+    entities:
+      - name: renewal
+        type: primary
+        expr: renewal_id
+      - name: subscription
+        type: foreign
+        expr: subscription_id
+      - name: user
+        type: foreign
+        expr: user_id
+    dimensions:
+      - name: renewal_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: plan
+        type: categorical
+      - name: billing_period
+        type: categorical
+    measures:
+      - name: subscriptions_up_for_renewal
+        description: Subscriptions whose billing term ended on the day - the ones that
+          could have churned.
+        agg: sum
+        expr: 1
+      - name: churned_renewals
+        description: Subscriptions up for renewal on the day that had cancelled during
+          the term, so did not renew.
+        agg: sum
+        expr: is_churned
+
   # ----------------------------------------------------------------------- #
   # Billing
   # ----------------------------------------------------------------------- #

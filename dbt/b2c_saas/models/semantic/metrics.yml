@@ -139,7 +139,7 @@ metrics:
         fill_nulls_with: 0
 
   - name: churned_subscriptions
-    description: Cancelled subscriptions.
+    description: Cancelled subscriptions, counted on the day of the cancel.
     type: simple
     label: Churned Subscriptions
     type_params:
@@ -249,13 +249,54 @@ metrics:
         - name: mrr
         - name: active_subscriptions
 
+  - name: subscriptions_up_for_renewal
+    description: Subscriptions whose billing term ended in the period - the accounts that
+      could have churned. A term is one calendar month on a monthly plan and one
+      year on an annual plan, so a renewal falls on the anniversary of the
+      subscription's paid start. By renewal date.
+    type: simple
+    label: Subscriptions Up For Renewal
+    type_params:
+      measure:
+        name: subscriptions_up_for_renewal
+        fill_nulls_with: 0
+
+  - name: churned_renewals
+    description: Subscriptions up for renewal in the period that had cancelled during the
+      term and so did not renew. Counted on the renewal date the cancel
+      prevented, not on the day of the cancel (that is churned_subscriptions).
+    type: simple
+    label: Churned Renewals
+    type_params:
+      measure:
+        name: churned_renewals
+        fill_nulls_with: 0
+
   - name: customer_churn_rate
-    description: Churned subscriptions relative to active subscriptions.
+    description: Renewal-based churn - of the subscriptions up for renewal in the period,
+      the share that had cancelled (churned_renewals /
+      subscriptions_up_for_renewal). The headline churn rate. A cancel counts
+      in the period of the renewal it prevented. Group by billing_period to
+      separate monthly from annual renewals.
     type: ratio
-    label: Customer Churn Rate
+    label: Customer Churn Rate (churned / up for renewal)
+    type_params:
+      numerator: churned_renewals
+      denominator: subscriptions_up_for_renewal
+
+  - name: daily_churn_rate
+    description: Per-day churn - cancellations divided by subscription-days
+      (churned_subscriptions / subscription_day_count), the chance that an
+      active subscription cancels on a given day. On one day it is that day's
+      cancels over that day's active subscriptions. Over a week or a month it
+      is still a rate per day, not the share of customers lost in the period.
+      Cancels are counted on the day they happen, so this is the rate to use
+      for breakdowns and day-level analysis.
+    type: ratio
+    label: Daily Churn Rate (cancels / subscription-days)
     type_params:
       numerator: churned_subscriptions
-      denominator: active_subscriptions
+      denominator: subscription_day_count
 
   # --- Product usage -------------------------------------------------------
   - name: paying_active_users

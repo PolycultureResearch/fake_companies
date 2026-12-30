@@ -3,8 +3,14 @@
 Every paid subscription spell (``started_at`` not null) is billed from its paid
 start until it cancels (or the timeline end for still-active spells). Each spell
 uses a single plan for all of its invoices — a documented simplification, since
-mid-spell plan changes are rare. Monthly plans are billed in ~30-day periods,
-annual plans in 365-day periods, upfront at each period start.
+mid-spell plan changes are rare. Billing is upfront at each period start, and
+periods are calendar anniversaries of the paid start: a monthly plan renews on
+the same day of the month and at the same time of day, an annual plan on the
+same date a year later. A day the month does not have is the month's last day
+(a Jan 31 start renews Feb 28 or 29, then Mar 31; a Feb 29 start renews Feb 28
+in a common year). Every period is counted from the paid start, so the anchor
+day never drifts. ``fct_subscription_renewals`` in the dbt project computes
+the same dates with DuckDB's month arithmetic.
 
 ``payments`` is the Tremor dataflow star table: one first attempt per invoice
 (~96.5% succeed), and a short dunning tail of 1-2 retries on failures (each
@@ -26,7 +32,7 @@ from ....shared._util import lognormal_around, sample_labels
 from ..config import B2CSaaSScenarioConfig as ScenarioConfig
 from .plans import PlanIndex
 
-_PERIOD_DAYS = {"monthly": 30, "annual": 365}
+_PERIOD_MONTHS = {"monthly": 1, "annual": 12}
 
 # Country -> billing currency (falls back to the company default otherwise).
 _CURRENCY_BY_COUNTRY = {
@@ -98,9 +104,9 @@ def _build_invoices(
     period_lut = np.zeros(max_pid + 1, dtype=np.int64)
     for r in plan_index.rows:
         price_lut[r.plan_id] = r.price
-        period_lut[r.plan_id] = _PERIOD_DAYS[r.billing_period]
+        period_lut[r.plan_id] = _PERIOD_MONTHS[r.billing_period]
     price_arr = price_lut[plan_arr]
-    period_s = period_lut[plan_arr] * 86400
+    period_m = period_lut[plan_arr]
 
     # Currency from the subscriber's country.
     country_by_user = users.drop_duplicates("user_id").set_index("user_id")["country"]
@@ -112,17 +118,24 @@ def _build_invoices(
     # Active window: [started_at, canceled_at or end-of-timeline).
     timeline_end = np.datetime64(cal.end).astype("datetime64[s]") + np.timedelta64(86400, "s")
     end = np.where(np.isnat(canceled), timeline_end, canceled)
-    dur_s = np.maximum((end - started).astype("timedelta64[s]").astype(np.int64), 1)
-    n_inv = np.maximum(1, (dur_s + period_s - 1) // period_s)
+    # Period k starts k periods after the paid start. Invoice every period
+    # that starts before the window ends, and always the first one. The last
+    # candidate is the period whose start falls in the end's calendar month
+    # (or the last one before it); it counts only if it starts before the end.
+    end_month = end.astype("datetime64[M]").astype(np.int64)
+    start_month = started.astype("datetime64[M]").astype(np.int64)
+    k_last = (end_month - start_month) // period_m
+    starts_in_window = _add_months(started, k_last * period_m) < end
+    n_inv = np.maximum(1, k_last + starts_in_window)
 
     total = int(n_inv.sum())
     group_start = np.cumsum(n_inv) - n_inv
     k = np.arange(total) - np.repeat(group_start, n_inv)
 
     e_started = np.repeat(started, n_inv)
-    e_period_s = np.repeat(period_s, n_inv)
-    period_start_ts = e_started + (k * e_period_s).astype("timedelta64[s]")
-    period_end_ts = period_start_ts + e_period_s.astype("timedelta64[s]")
+    e_period_m = np.repeat(period_m, n_inv)
+    period_start_ts = _add_months(e_started, k * e_period_m)
+    period_end_ts = _add_months(e_started, (k + 1) * e_period_m)
 
     invoices = pd.DataFrame(
         {
@@ -139,6 +152,27 @@ def _build_invoices(
         }
     )
     return invoices, np.arange(total)
+
+
+def _add_months(ts: np.ndarray, months: np.ndarray) -> np.ndarray:
+    """``ts`` (datetime64[s]) moved ``months`` calendar months later.
+
+    The time of day is kept. A day of the month the target month does not have
+    becomes that month's last day (Jan 31 + 1 month is Feb 28 or 29), which is
+    what DuckDB's ``timestamp + to_months(n)`` does, so the dbt models land on
+    the same instants.
+    """
+    day = ts.astype("datetime64[D]")
+    month = day.astype("datetime64[M]")
+    day_of_month = (day - month.astype("datetime64[D]")).astype(np.int64)  # 0-based
+    time_of_day = ts - day.astype("datetime64[s]")
+    target = month + np.asarray(months, dtype=np.int64).astype("timedelta64[M]")
+    target_first = target.astype("datetime64[D]")
+    last_day = ((target + np.timedelta64(1, "M")).astype("datetime64[D]") - target_first).astype(
+        np.int64
+    ) - 1
+    out_day = target_first + np.minimum(day_of_month, last_day).astype("timedelta64[D]")
+    return out_day.astype("datetime64[s]") + time_of_day
 
 
 def _build_payments(
