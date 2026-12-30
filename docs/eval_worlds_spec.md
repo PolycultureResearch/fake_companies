@@ -603,7 +603,9 @@ open entry has the declared sign in its mean; none is contradicted.
 
 Data-quality anomalies: in every seed, `pos_feed_outage` moves pos_units and
 pos_dollars, `orders_session_id_nulls` moves session_orders,
-`deals_closed_at_nulls` moves open_deals and open_pipeline_value,
+`deals_closed_at_nulls` moves open_deals and open_pipeline_value (until
+2026-12-29: `fct_deals` now takes a null close date from the closing stage
+event, so this fault moves no metric),
 `product_pipeline_outage` moves product_events, dau, wau and the paying-activity metrics, and the other eight move no metric (`metrics_moved: []`).
 
 ### 9.2 How precisely the effect size is known

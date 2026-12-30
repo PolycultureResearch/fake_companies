@@ -209,6 +209,11 @@ needed. The data-quality anomalies break it, which is their signature:
 `deals_closed_at_nulls` (a deal with no close date stays open, residual up
 to +61 a week for about ten weeks) and `stage_events_sync_gap` (the closes
 vanish for a week, residual +163 to +194); those are the ten demo weeks.
+Since 2026-12-29 `fct_deals` takes a missing close date from the deal's
+closing stage event, so `deals_closed_at_nulls` no longer leaves deals open
+or drops won deals, and the identity closes under it. The numbers in this
+document for that fault were measured before the change.
+`stage_events_sync_gap` still breaks the identity.
 
 The realized **exit rate**, `closed_deals[t] / open_deals[t−1]` (the hazard
 of an exit-rate identity, S[t] = S[t−1]·(1 − h[t]) + leads[t]), is about
@@ -267,7 +272,8 @@ derived from them and the identity keeps a residual; implied, the residual
 would be folded into the exit rate. That residual is the data-quality
 signal: the identity closes exactly in every clean and every rate-anomaly
 world, and breaks only under `deals_closed_at_nulls` and
-`stage_events_sync_gap` (below).
+`stage_events_sync_gap` (below; since 2026-12-29 only under the sync gap,
+because the dbt project repairs a missing close date from the stage event).
 
 *What the identity buys.* The old regression asked a level-on-level edge to
 describe an integral: its trend absorbed the carry-over, the stall's onset
@@ -342,7 +348,10 @@ the whole loaded window neither fault reaches Breakdown's 1% drift bar
 (0.30% and 0.19% of gross flow), but its per-period break check (S26,
 `IDENTITY_BREAK`: any single period above 5% of the mean gross flow) names
 both faults' weeks at load: the sync gap one week at 31%, the null
-`closed_at` two weeks at 6.2% and 5.9%.
+`closed_at` two weeks at 6.2% and 5.9%. (Measured before 2026-12-29. The
+dbt project now takes a null `closed_at` from the closing stage event, so
+`deals_closed_at_nulls` moves no metric and has no weeks to name. It is
+still visible in the raw table, as a null rate on `crm.deals.closed_at`.)
 
 ## Bristlecone (cpg_wholesale)
 
@@ -394,7 +403,7 @@ byte-identical and they stay out of the surprise pool).
 | Sell-in vs sell-through | | | **summit_mart_destock** (ordering.mass† ×0.6) | |
 | Bookings vs invoicing | | **delivery_capacity_crunch** (delivery_time_scale† ×1.6) | | |
 | Seasonal miss | **holiday_organic_shortfall** (organic ×0.75, Nov–Dec) | **spring_inbound_miss** (website leads ×0.7) | **mild_flu_season** (teas ×0.8, Dec–Feb) | none |
-| Data-quality break that moves metrics | **order_items_partial_load**; orders_session_id_nulls | **stage_events_sync_gap**; deals_closed_at_nulls | pos_feed_outage | product_pipeline_outage |
+| Data-quality break that moves metrics | **order_items_partial_load**; orders_session_id_nulls | **stage_events_sync_gap** (deals_closed_at_nulls moved the open pipeline until 2026-12-29; dbt now repairs it) | pos_feed_outage | product_pipeline_outage |
 | Off-tree cause | none (see gaps) | none | none | none |
 | Slow drift vs step | **organic_conversion_erosion** (ramp to 0.8) | **proposal_conversion_erosion** (ramp to 0.8) | **greenfields_shelf_erosion** (ramp to 0.75) | latam_campaign_spend_ramp |
 | Two simultaneous causes | **paid_search_account_suspended + email_checkout_link_bug** (different nodes, same fortnight) | **rate_card_increase + rate_card_pushback** | **summit_mart_destock + tinctures_competitor_launch** | none |

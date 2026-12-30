@@ -2,7 +2,9 @@
 -- Powers open_deals / open_pipeline_value / open_deal_age_days as true daily
 -- snapshots; age_days is how long the deal had been open that day. A deal is
 -- open from its creation day until the day before it closes (or through the
--- observed timeline end for still-open deals).
+-- observed timeline end for still-open deals). The close date is fct_deals',
+-- which falls back to the closing stage event when the deal row's closed_at
+-- did not load, so such a deal leaves the pipeline on the day it closed.
 --
 -- opening_day is the next day: a deal open at the end of date_day is open at
 -- the start of opening_day. Bucketed by it, the grid counts the deals open as
@@ -10,7 +12,7 @@
 -- the deals that were open to close).
 with bounds as (
 
-    select max(created_date) as last_day from {{ ref('stg_deals') }}
+    select max(created_date) as last_day from {{ ref('fct_deals') }}
 
 ),
 
@@ -25,7 +27,7 @@ deals as (
         amount,
         created_date,
         coalesce(closed_date, (select last_day from bounds) + 1) as end_date
-    from {{ ref('stg_deals') }}
+    from {{ ref('fct_deals') }}
 
 )
 
