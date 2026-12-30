@@ -358,9 +358,12 @@ says how each metric combines over time:
 - `derived`: aggregate each input by `input_time_aggregation`, then evaluate
   `formula`, a tree of `{"metric"}`, `{"const"}` and `{"op", "args"}` nodes
   (`+ - * /`, `neg`, `nullif_zero`); `expr` is the same thing as SQL text;
-- `count_distinct` (DAU): not derivable for a longer period from the days;
-  the week is in the weekly series file (below). `rolling_window` (WAU): a
-  trailing window already, take the last day.
+- `count_distinct` (`paying_active_users`): not derivable for a longer
+  period from the days; the week is in the weekly series file (below).
+  `rolling_window` (WAU): a trailing window already, take the last day.
+  DAU is not a distinct count over a period: it is a `ratio_of_sums`, active
+  user-days over days with activity, so a week or a month of it is the mean
+  of its daily values.
 
 `metrics[].measure_agg` is the measure's own aggregation. A stock with
 `measure_agg: count_distinct` (`active_subscriptions`) is the distinct count
@@ -369,8 +372,8 @@ MetricFlow returns at week and month grain (the measure is semi-additive).
 
 **`*.weekly_series.parquet`** answers the distinct counts that are not
 snapshots. For every metric with
-`metrics[].has_weekly_series` (the additive simple `count_distinct` ones: `dau`
-and `paying_active_users` in B2C; other verticals have
+`metrics[].has_weekly_series` (the additive simple `count_distinct` ones:
+`paying_active_users` in B2C; other verticals have
 none and their worlds have no such file) it holds MetricFlow's
 `metric_time__week` value: `date` (the Monday starting the week), `metric`,
 `dimension`, `value`, `metric_value`, and `days`, the timeline days in that
@@ -393,8 +396,8 @@ They agree for every stock: the snapshot measures (`mrr`,
 `non_additive_dimension` and the cumulative
 ones (`customer_base`, `trade_inventory_build`, `wau`) declare `period_agg:
 last`, so MetricFlow answers a week or a month with its last day
-(`last_day`). They do not for the additive distinct counts (`dau`,
-`paying_active_users`).
+(`last_day`). They do not for the additive distinct count
+(`paying_active_users`). `dau` agrees: it is a ratio of sums.
 For a ratio or derived metric, `input_metricflow_week` gives each input's
 MetricFlow rule: `customer_churn_rate`'s denominator and `arpu`'s are
 `last_day`, the same last-day count of active subscriptions that

@@ -1,5 +1,9 @@
 -- One row per active user per day, from product events. Grain: (user_id, event_date).
--- Feeds DAU (distinct users/day) and WAU (cumulative 7-day distinct users).
+-- Feeds DAU and WAU. A user has exactly one row per active day, so counting
+-- rows on a day gives that day's distinct active users, and rows over a longer
+-- period are active user-days. DAU over a period is those user-days divided by
+-- the days with activity (the average daily value); WAU is the distinct users
+-- over a trailing seven days.
 with events as (
 
     select
