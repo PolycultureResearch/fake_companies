@@ -227,9 +227,14 @@ semantic_models:
           name: date_day
           window_choice: max
       - name: active_subscriptions
-        description: Distinct active subscriptions on each day.
+        description: Paid subscriptions active on the day (a snapshot).
         agg: count_distinct
         expr: subscription_id
+        # A level, like mrr: a week or month is the count on its last day, not
+        # the subscriptions active at some point in it.
+        non_additive_dimension:
+          name: date_day
+          window_choice: max
       - name: subscription_day_count
         description: Subscription-days (member-days; activity-rate denominator).
         agg: sum

@@ -1395,6 +1395,19 @@ metrics declare `cumulative_type_params: {period_agg: last}`. `semantic.py`
 reads both (it refused `non_additive_dimension` before), and
 `metricflow_week` says `last_day` for all six.
 
+**Active subscriptions too (2026-12-29).** `active_subscriptions` now
+declares the same `non_additive_dimension`. The audit above left it as a
+distinct count over the period; that made a month's value the subscriptions
+active at some point in the month (2,220 for July 2025 on White Cube against
+2,134 on its last day) and `arpu` the last day's MRR over that larger count.
+It is a level like `mrr`, so a week or a month is now its last day:
+`metricflow_week` is `last_day`, `matches_metricflow_week` is true for it,
+for `arpu` and for `customer_churn_rate`, and it has left the weekly series
+file (`has_weekly_series` false), whose only B2C metrics are now `dau` and
+`paying_active_users`. Statements above and in §10.9 that name
+`active_subscriptions` as `distinct_over_week` describe sets built before
+this date.
+
 **What changed in a set.** No raw table, no ground truth, no daily or weekly
 series value: a day is a day either way. In `worlds.json`, `mrr`,
 `open_deals`, `open_pipeline_value`, `wau`, `customer_base` and

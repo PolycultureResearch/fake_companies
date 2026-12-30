@@ -148,7 +148,9 @@ metrics:
         fill_nulls_with: 0
 
   - name: active_subscriptions
-    description: Distinct active subscriptions on each day.
+    description: Paid subscriptions active on the day. A level - over a week, a month
+      or any window it is the count on the period's last day, never the
+      subscriptions active at some point in the period.
     type: simple
     label: Active Subscriptions
     type_params:
@@ -157,7 +159,9 @@ metrics:
         fill_nulls_with: 0
 
   - name: mrr
-    description: Active monthly recurring revenue (as-of each day).
+    description: Active monthly recurring revenue as of the day. A level - over a week,
+      a month or any window it is the value on the period's last day; daily
+      values are never added together.
     type: simple
     label: MRR
     type_params:
@@ -235,6 +239,8 @@ metrics:
 
   - name: arpu
     description: Average revenue per active subscription (MRR / active subscriptions).
+      Both sides are levels, so over a week, a month or any window it is the last
+      day's MRR over the last day's active subscriptions.
     type: derived
     label: ARPU
     type_params:

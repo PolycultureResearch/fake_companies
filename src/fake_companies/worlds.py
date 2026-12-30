@@ -132,8 +132,8 @@ class MetricInfo(BaseModel):
     # count_distinct, average, ...); None for ratio and derived metrics. A
     # stock that is a count_distinct (active_subscriptions) is the distinct
     # count on each day: its end-of-period value is the count on the last
-    # day, which is NOT MetricFlow's weekly number (distinct over the week);
-    # that number is in the weekly series file (``has_weekly_series``).
+    # day. Its measure is declared semi-additive, so that is MetricFlow's
+    # weekly and monthly number too, and it has no weekly series.
     measure_agg: str | None = None
     # How MetricFlow 0.13 answers this metric at metric_time__week
     # (SemanticLayer.metricflow_week): sum_of_days | average_of_rows |
@@ -143,21 +143,20 @@ class MetricInfo(BaseModel):
     # Whether ``time_aggregation`` applied to the daily series gives that same
     # number. True for the stocks: each snapshot measure is semi-additive and
     # each cumulative metric declares period_agg: last, so MetricFlow takes
-    # the last day too. False for every distinct count (MetricFlow's is in
-    # the weekly file) and anything computed from one. Where it is false the two answers
+    # the last day too. False for every additive distinct count (MetricFlow's
+    # is in the weekly file) and anything computed from one. Where it is false the two answers
     # differ by design: use time_aggregation for the business number and
     # metricflow_week to reproduce mf query; never assume they agree.
     matches_metricflow_week: bool | None = None
     # For each key of ``inputs`` (ratio sides, derived inputs): that input's
     # own ``metricflow_week``, i.e. how MetricFlow builds this side at week
     # grain. ``distinct_over_week`` means read that input from the weekly
-    # series file (customer_churn_rate's denominator is the week's distinct
-    # active subscriptions there, not the last day's count that
-    # ``input_time_aggregation`` gives).
+    # series file. (No ratio has such a side today: active_subscriptions,
+    # the denominator of customer_churn_rate and arpu, is ``last_day``.)
     input_metricflow_week: dict[str, str] = Field(default_factory=dict)
     # Whether each world's ``weekly_series`` file carries this metric: true
-    # for every simple count_distinct metric, whose week value cannot be
-    # derived from its days.
+    # for every simple count_distinct metric whose week value cannot be
+    # derived from its days (not a semi-additive one, which is its last day).
     has_weekly_series: bool = False
     # ratio: {"numerator": metric, "denominator": metric}; derived: the
     # alias -> metric inputs of ``expr``. Empty otherwise.
