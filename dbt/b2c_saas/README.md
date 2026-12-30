@@ -20,6 +20,8 @@ mode) fetch daily metric series via
 - `tests/assert_subscription_days_reconciles.sql` — singular reconciliation
   test: `fct_subscription_days` active-subs / MRR must match an independent
   raw-SQL recomputation for a sample of days.
+- `tests/assert_mrr_movements_telescope_to_mrr.sql` — singular test: on every
+  day, MRR equals the running total of `fct_mrr_movements.movement_amount`.
 
 ## Point dbt at a database
 
@@ -78,8 +80,14 @@ Common dimensions (where the grain allows): `plan`, `signup_channel`, `country`,
 ### MRR movement semantics
 
 MRR uses monthly-equivalent price (annual plans contribute `price / 12`).
-`fct_mrr_movements` buckets subscription events: `trial_convert`/`resurrect` ->
-new, `upgrade` -> expansion, `downgrade` -> contraction, `cancel` -> churned.
+`fct_mrr_movements` buckets subscription events: `trial_convert` /
+`direct_convert` / `resurrect` -> new, `upgrade` -> expansion, `downgrade` ->
+contraction, `cancel` -> churned.
 `fct_subscription_days` reconstructs each subscription's active plan over time
 from the event stream (the raw `subscriptions.plan_id` is only the final plan)
 and explodes it across the time spine, one row per active subscription per day.
+A subscription is on a plan from a `trial_convert`, a `direct_convert` (a paid
+start with no trial), a `resurrect`, an `upgrade` or a `downgrade`, until its
+next event. Both models read the same events, so net new MRR over a window
+equals the change in MRR across it
+(`tests/assert_mrr_movements_telescope_to_mrr.sql`).
