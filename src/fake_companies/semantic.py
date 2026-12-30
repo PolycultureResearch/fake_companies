@@ -478,9 +478,10 @@ class SemanticLayer:
           (a cumulative metric) does not;
         - ``ratio_of_sums``: sum ``numerator`` and ``denominator``, then divide;
         - ``ratio_of_aggregates``: a ratio with a side that is not a sum
-          (``customer_churn_rate`` divides churned subscriptions, a flow, by
-          active subscriptions, a stock). Aggregate each side by its own
-          input metric's rule, then divide; summing both is wrong;
+          (Meridian's ``avg_open_deal_value`` divides two stocks, so a week
+          of it is the last day's value over the last day's count). Aggregate
+          each side by its own input metric's rule, then divide; summing both
+          is wrong;
         - ``average``: a mean over rows. The series give its sum and row
           count as ``numerator`` / ``denominator``: sum both, then divide;
         - ``count_distinct``: distinct entities per day; the period's distinct

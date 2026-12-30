@@ -1421,6 +1421,25 @@ rows now carry `numerator` and `denominator`. Statements above that name
 `dau` as `count_distinct` or `distinct_over_week` describe sets built
 before this date.
 
+**Two churn rates (2026-12-29).** `customer_churn_rate` was churned
+subscriptions over active subscriptions: on a day, cancels over the active
+base; over a week or month, cancels over a count of the base. It is now the
+renewal-based rate, `churned_renewals / subscriptions_up_for_renewal`, from
+the new `fct_subscription_renewals` (one row per billing term ended, 30 days
+monthly and 365 annual from the paid start, a cancel counted on the renewal
+date it prevented). The per-day rate is a new metric, `daily_churn_rate` =
+`churned_subscriptions / subscription_day_count`; at day grain it equals what
+`customer_churn_rate` used to return. Both are `ratio_of_sums` and agree with
+MetricFlow at week grain. A `churn.<plan>` anomaly's `root_metric_rate` is
+now `daily_churn_rate`. Every number in this document reported for
+`customer_churn_rate` (§9 and above) was measured under the old definition
+and now describes `daily_churn_rate` at day grain; a set built after this
+date carries both metrics, plus `churned_renewals` and
+`subscriptions_up_for_renewal`. `meta.ground_truth` is unchanged
+(`affected_metrics` still lists `customer_churn_rate`, which a churn driver
+does move, with a lag of up to a billing term; `daily_churn_rate` is not
+added there because that would change the pinned bytes).
+
 **What changed in a set.** No raw table, no ground truth, no daily or weekly
 series value: a day is a day either way. In `worlds.json`, `mrr`,
 `open_deals`, `open_pipeline_value`, `wau`, `customer_base` and

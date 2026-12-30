@@ -152,7 +152,7 @@ class MetricInfo(BaseModel):
     # own ``metricflow_week``, i.e. how MetricFlow builds this side at week
     # grain. ``distinct_over_week`` means read that input from the weekly
     # series file. (No ratio has such a side today: active_subscriptions,
-    # the denominator of customer_churn_rate and arpu, is ``last_day``.)
+    # the denominator of arpu, is ``last_day``.)
     input_metricflow_week: dict[str, str] = Field(default_factory=dict)
     # Whether each world's ``weekly_series`` file carries this metric: true
     # for every simple count_distinct metric whose week value cannot be

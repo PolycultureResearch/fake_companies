@@ -13,7 +13,8 @@ mode) fetch daily metric series via
   source with `_loaded_at` freshness.
 - `models/marts/` — dimension/fact tables: `dim_users`, `dim_plans`,
   `fct_sessions`, `fct_signups`, `fct_trials`, `fct_mrr_movements`,
-  `fct_subscription_days`, `fct_invoices`, `fct_payments`, `fct_activity_days`,
+  `fct_subscription_days`, `fct_subscription_renewals`, `fct_invoices`,
+  `fct_payments`, `fct_activity_days`,
   plus `metricflow_time_spine`.
 - `models/semantic/` — MetricFlow semantic models (`semantic_models.yml`) and
   metrics (`metrics.yml`).
@@ -71,11 +72,49 @@ export FAKE_DB=$(cd .. && pwd)/out/smoke.duckdb
 `marketing_spend`, `sessions`, `signups`, `signup_sessions`, `visit_signup_rate`, `trials_started`,
 `trial_conversion_rate`, `new_subscriptions`, `churned_subscriptions`,
 `active_subscriptions`, `mrr`, `new_mrr`, `expansion_mrr`, `contraction_mrr`,
-`churned_mrr`, `arpu`, `customer_churn_rate`, `dau`, `wau`, `product_events`,
+`churned_mrr`, `arpu`, `customer_churn_rate`, `daily_churn_rate`,
+`subscriptions_up_for_renewal`, `churned_renewals`, `dau`, `wau`, `product_events`,
 `revenue`, `payment_failure_rate`.
 
 Common dimensions (where the grain allows): `plan`, `signup_channel`, `country`,
 `device`, `channel`, `category`, `payment_method`, `status`.
+
+### Churn
+
+Two rates, because they answer different questions.
+
+- `customer_churn_rate` is renewal-based, and is the headline rate: of the
+  subscriptions up for renewal in the period, the share that had cancelled
+  (`churned_renewals / subscriptions_up_for_renewal`). It comes from
+  `fct_subscription_renewals`, built from `app_db.subscription_events` and
+  `app_db.plans`:
+  - A subscription's paid term starts at its `trial_convert`, `direct_convert`
+    or `resurrect` event. A resurrect opens a new `subscription_id`, so it
+    starts a new first term.
+  - A term is 30 days on a monthly plan and 365 days on an annual plan, the
+    periods `billing.invoices` is issued on. Renewal `k` falls on paid start +
+    `k` terms. Upgrades and downgrades change the plan and leave the renewal
+    dates where they were; they never switch billing period in this data
+    (`tests/assert_plan_changes_keep_billing_period.sql` fails if one does).
+  - A subscription is up for renewal in a period when one of its renewal dates
+    falls in it. It renewed if it was still active at that instant, and
+    churned if it cancelled during the term.
+  - A cancel is counted once, on the renewal date it prevented, not on the day
+    of the cancel. A cancel whose renewal date is after the last day of data
+    is not counted yet.
+  - Dimensions: `renewal__plan` (the plan in force when the term ended) and
+    `renewal__billing_period`. Annual renewals churn at about ten times the
+    monthly rate, since a year gives twelve times as long to cancel, so read
+    the blended rate with the mix in mind or group by billing period.
+- `daily_churn_rate` is per-day: cancels divided by subscription-days
+  (`churned_subscriptions / subscription_day_count`). On one day it is the
+  day's cancels over the day's active subscriptions. Over a month it is still
+  a rate per day (about 0.0013 where the renewal-based rate is about 0.04).
+  Cancels count on the day they happen, so this is the one for breakdowns,
+  day-level series and anomaly detection.
+
+`tests/assert_renewals_reconcile_with_subscriptions.sql` recomputes the daily
+renewals due and churned from the `app_db.subscriptions` row and compares.
 
 ### Active users
 

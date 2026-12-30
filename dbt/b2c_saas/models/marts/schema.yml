@@ -90,6 +90,36 @@ models:
         description: Monthly-equivalent MRR contributed by this subscription that day.
         tests: [not_null]
 
+  - name: fct_subscription_renewals
+    description: One row per renewal that came due - a paid subscription reaching the end
+      of a billing term (30 days monthly, 365 days annual, counted from its paid
+      start). is_churned marks a renewal that did not happen because the
+      subscription cancelled during the term.
+    columns:
+      - name: renewal_id
+        description: subscription_id and term_number.
+        tests: [unique, not_null]
+      - name: subscription_id
+        tests: [not_null]
+      - name: renewal_date
+        description: The day the term ended and the subscription was up for renewal.
+        tests: [not_null]
+      - name: billing_period
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['monthly', 'annual']
+      - name: plan
+        description: The plan in force when the term ended.
+        tests: [not_null]
+      - name: is_churned
+        description: 1 when the subscription cancelled during the term, else 0.
+        tests:
+          - not_null
+          - accepted_values:
+              values: [0, 1]
+              quote: false
+
   - name: fct_invoices
     description: One row per invoice.
     columns:

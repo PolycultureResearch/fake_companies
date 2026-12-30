@@ -8,6 +8,11 @@ from __future__ import annotations
 
 from ..base import RootLabel, RootRule, resolve_root
 
+# ``customer_churn_rate`` below is the renewal-based rate (churned over up for
+# renewal). A churn driver moves it, with a lag of up to a billing term. The
+# per-day rate it moves at once, ``daily_churn_rate``, is named as the root's
+# rate (``_ROOT_RATES``) and is not listed here: these lists are written into
+# meta.ground_truth, whose bytes tests/golden pins.
 _DRIVER_METRICS: list[tuple[str, list[str]]] = [
     (
         "spend.",
@@ -79,7 +84,7 @@ _DRIVER_METRICS: list[tuple[str, list[str]]] = [
 #
 # The root is the closest metric MetricFlow can slice by that dimension:
 # ``churn.<plan>`` roots at ``churned_subscriptions``, not
-# ``customer_churn_rate``, whose two sides sit on different semantic models.
+# ``daily_churn_rate``, whose two sides sit on different semantic models.
 _ROOTS: list[RootRule] = [
     ("spend.", "marketing_spend", "channel", {}),
     ("sessions.", "sessions", "channel", {}),
@@ -114,8 +119,11 @@ def affected_metrics_for_driver(driver: str) -> list[str]:
 
 
 # Roots that are a rate's numerator count -> the rate itself (not sliceable by
-# one MetricFlow group-by, which is why it is not the root).
-_ROOT_RATES = {"churned_subscriptions": "customer_churn_rate"}
+# one MetricFlow group-by, which is why it is not the root). The rate a churn
+# driver moves on the day is the per-day one, cancels over subscription-days.
+# ``customer_churn_rate`` (churned over up for renewal) follows it with a lag
+# of up to a billing term, because it counts a cancel on its renewal date.
+_ROOT_RATES = {"churned_subscriptions": "daily_churn_rate"}
 
 
 def root_label_for_driver(driver: str, segment: dict[str, str] | None = None) -> RootLabel:
