@@ -70,7 +70,7 @@ monitors:
       pk_unique: [deal_id]
     signals:
       - { type: volume }
-      - { type: null_rate, columns: [closed_at] } # catches deals_closed_at_nulls
+      - { type: null_rate, columns: [closed_at] } # catches deals_closed_at_nulls (dbt repairs it from stage events, so no metric shows it)
       - { type: distribution, column: source, method: psi }
       - { type: numeric_distribution, column: amount, method: quantiles }
 

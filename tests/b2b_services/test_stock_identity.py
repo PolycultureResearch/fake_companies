@@ -11,9 +11,11 @@ day and at week grain:
 
 A stock-accumulation identity in a consumer (Breakdown's ``accumulates:``,
 with the exit rate exits[t] / open_deals[t-1]) needs this to close on the
-metrics it binds, including under a stall. Data-quality anomalies that drop
-close dates or stage events break it, which is their signature, so this runs
-on a world with a cycle slowdown and nothing else.
+metrics it binds, including under a stall. A data-quality anomaly that drops
+stage events breaks it, which is its signature, so the first tests run on a
+world with a cycle slowdown and nothing else. A null close date on the deal
+row does not break it: fct_deals takes the close from the stage event (the
+last test).
 """
 
 from __future__ import annotations
@@ -126,3 +128,53 @@ def test_open_pipeline_value_is_count_times_mean_value(stall_world):
     last = day.resample("W-SUN").last().dropna()
     weekly = last["open_deals"] * last["avg_open_deal_value"] - last["open_pipeline_value"]
     assert (weekly.abs() <= 1e-9 * last["open_pipeline_value"]).all()
+
+
+def test_a_null_close_date_neither_drops_a_win_nor_stays_open():
+    """crm.deals.closed_at fails to load for half the deals created over two
+    weeks. fct_deals takes the close from the closed_won / closed_lost stage
+    event, so every won deal is still counted, on its close day, and every
+    closed deal leaves the open pipeline: the stock identity closes exactly."""
+    cfg = load_config(ROOT / "configs" / "smoke_b2b_90d.yaml")
+    start = cfg.timeline.start + dt.timedelta(days=20)
+    nulls = ScriptedAnomaly(
+        name="closed_at_nulls",
+        kind="dq",
+        type="null_spike",
+        target="crm.deals",
+        window=Window(start=start, end=start + dt.timedelta(days=13)),
+        magnitude=0.5,
+        params={"column": "closed_at"},
+    )
+    cfg = cfg.model_copy(
+        update={"anomalies": cfg.anomalies.model_copy(update={"scripted": [nulls]})}
+    )
+    result = generate(cfg)
+    deals = result.frames["crm.deals"]
+    events = result.frames["crm.deal_stage_events"]
+    closed = deals["stage"].isin(["closed_won", "closed_lost"])
+    lost_dates = deals[closed & deals["closed_at"].isna()]
+    assert len(lost_dates) > 20, "the fault must hit closed deals"
+    assert (lost_dates["stage"] == "closed_won").any(), "and at least one won deal"
+
+    layer = SemanticLayer.for_vertical(get_vertical(cfg.company.vertical))
+    series = layer.series(
+        result.frames,
+        result.tables,
+        result.calendar,
+        metrics=["open_deals", "leads", "closed_deals", "deals_won", "bookings"],
+    )
+    day = series[series["dimension"].isna()].pivot(index="date", columns="metric", values="v")
+    day.index = pd.to_datetime(day.index)
+
+    # Won deals and bookings per day, from the stage events alone.
+    won = events[events["stage"] == "closed_won"].merge(deals[["deal_id", "amount"]], on="deal_id")
+    won_day = pd.to_datetime(won["occurred_at"]).dt.normalize()
+    expect_won = won.groupby(won_day).size().reindex(day.index, fill_value=0)
+    expect_bookings = won.groupby(won_day)["amount"].sum().reindex(day.index, fill_value=0.0)
+    assert (day["deals_won"] == expect_won).all()
+    assert ((day["bookings"] - expect_bookings).abs() < 1e-6).all()
+
+    # No closed deal stays in the pipeline: the stock moves by leads less closes.
+    residual = day["open_deals"].diff() - (day["leads"] - day["closed_deals"])
+    assert (residual.iloc[1:] == 0).all()

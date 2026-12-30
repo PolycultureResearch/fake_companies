@@ -240,8 +240,9 @@ metrics:
   # (more deals are open to close) and the stock keeps rising for weeks
   # after. A lead drought shows on the inflow path with the exit rate flat.
   # Because the exits are measured, the identity keeps a residual: deals the
-  # stock gained or lost outside leads and closes (a CRM sync gap, a close
-  # with no close date) land in `unexplained`, not in the exit rate.
+  # stock gained or lost outside leads and closes (a CRM sync gap) land in
+  # `unexplained`, not in the exit rate. A close whose close date failed to
+  # load is not one of them: fct_deals takes it from the closing stage event.
   # Bookings down with the open pipeline up is a stall; both down is demand.
   - name: open_deals
     description: "Deals open at the end of the week"
