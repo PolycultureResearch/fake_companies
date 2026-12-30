@@ -440,10 +440,10 @@ def test_weekly_average_from_the_series_sides(retail_set):
     orders = pd.read_parquet(out / null.path / "shop_db.orders.parquet")
     ship = pd.read_parquet(out / null.path / "fulfillment.shipments.parquet")
     joined = orders.merge(ship[["order_id", "delivered_at"]], on="order_id")
+    # Elapsed time in days with fractions, not calendar days crossed.
     days = (
-        pd.to_datetime(joined["delivered_at"]).dt.normalize()
-        - pd.to_datetime(joined["placed_at"]).dt.normalize()
-    ).dt.days
+        pd.to_datetime(joined["delivered_at"]) - pd.to_datetime(joined["placed_at"])
+    ).dt.total_seconds() / 86400.0
     week = pd.to_datetime(joined["placed_at"]).dt.to_period("W")
     truth = days.groupby(week.to_numpy()).mean().dropna()
     wk = pd.to_datetime(avg["date"]).dt.to_period("W").to_numpy()

@@ -146,7 +146,8 @@ semantic_models:
         agg: sum
         expr: shipping_amount
       - name: avg_fulfillment_days_measure
-        description: Mean days from order placement to delivery (delivered orders).
+        description: Mean elapsed days from order placement to delivery, with fractions
+          (delivered_at minus placed_at). Delivered orders only.
         agg: average
         expr: fulfillment_days
 

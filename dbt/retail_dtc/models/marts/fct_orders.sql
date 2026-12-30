@@ -1,4 +1,9 @@
 -- One row per order, enriched with fulfillment timing. Grain: order_id.
+--
+-- fulfillment_days is elapsed time: delivered_at minus placed_at, in days with
+-- fractions (36 hours is 1.5). It does not count calendar days: an order placed
+-- at 23:00 and delivered at 01:00 two days later took 1.08 days, not 2.
+-- Null until the order is delivered.
 select
     o.order_id,
     o.customer_id,
@@ -19,7 +24,7 @@ select
     s.status as fulfillment_status,
     s.shipped_at,
     s.delivered_at,
-    date_diff('day', o.placed_at, s.delivered_at) as fulfillment_days
+    epoch(s.delivered_at - o.placed_at) / 86400.0 as fulfillment_days
 from {{ ref('stg_orders') }} as o
 left join {{ ref('stg_shipments') }} as s
     on o.order_id = s.order_id

@@ -245,7 +245,10 @@ metrics:
         fill_nulls_with: 0
 
   - name: avg_fulfillment_days
-    description: Mean days from order placement to delivery (delivered orders only).
+    description: Mean elapsed time from order placement to delivery, in days with
+      fractions (delivered_at minus placed_at; 36 hours is 1.5 days). Delivered
+      orders only, bucketed by the day the order was placed. Elapsed time, so it
+      does not count the calendar days or midnights between the two.
     type: simple
     label: Avg Fulfillment Days
     type_params:
