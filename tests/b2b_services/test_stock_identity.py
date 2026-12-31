@@ -210,7 +210,7 @@ def test_a_stage_event_sync_gap_does_not_drop_closed_deals():
         result.frames,
         result.tables,
         result.calendar,
-        metrics=["open_deals", "leads", "closed_deals", "deals_won", "deals_lost"],
+        metrics=["open_deals", "leads", "closed_deals", "deals_won", "deals_lost", "close_events"],
     )
     day = series[series["dimension"].isna()].pivot(index="date", columns="metric", values="v")
     day.index = pd.to_datetime(day.index)
@@ -219,6 +219,17 @@ def test_a_stage_event_sync_gap_does_not_drop_closed_deals():
     expect = closed.groupby(close_day).size().reindex(day.index, fill_value=0)
     assert (day["closed_deals"] == expect).all()
     assert day["closed_deals"].sum() > len(close_events)
+
+    # close_events keeps the count of stage events, so it is short in the gap
+    # week only, and the identity written with it breaks there and nowhere else.
+    assert day["close_events"].sum() == len(close_events)
+    short = day["closed_deals"] - day["close_events"]
+    in_gap = (day.index >= pd.Timestamp(start)) & (
+        day.index <= pd.Timestamp(start) + pd.Timedelta(days=6)
+    )
+    assert short[in_gap].sum() == len(missing) and (short[~in_gap] == 0).all()
+    broken = day["open_deals"].diff() - (day["leads"] - day["close_events"])
+    assert (broken.iloc[1:][in_gap[1:]] != 0).any() and (broken.iloc[1:][~in_gap[1:]] == 0).all()
     assert (day["deals_won"] + day["deals_lost"] == day["closed_deals"]).all()
 
     residual = day["open_deals"].diff() - (day["leads"] - day["closed_deals"])

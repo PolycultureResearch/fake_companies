@@ -66,6 +66,19 @@ metrics:
         name: closed_deals
         fill_nulls_with: 0
 
+  - name: close_events
+    description: Closed-won and closed-lost stage events, by event date. A count
+      of what the stage-event feed recorded. It equals closed_deals when the feed
+      is complete and falls short of it when stage events are missing, so the
+      difference is a data-quality signal. Use closed_deals for the business
+      number.
+    type: simple
+    label: Close Events
+    type_params:
+      measure:
+        name: close_events
+        fill_nulls_with: 0
+
   - name: win_rate
     description: Share of closed deals that were won. Wins take longer to close
       than losses, so day-level values lag stage-gate changes — read over windows.

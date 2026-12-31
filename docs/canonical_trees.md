@@ -217,7 +217,11 @@ Since 2026-12-30 `deals_lost` and `closed_deals` read the deal row
 (`fct_closed_deals`) and no longer count stage events, so
 `stage_events_sync_gap` no longer breaks the identity either: it closes in
 every week of the demo world. The sync gap now shows only in the stage-entry
-counts (`qualified_deals`, `proposals_sent`, `negotiations`). The sync-gap
+counts (`qualified_deals`, `proposals_sent`, `negotiations`) and in
+`close_events`, a metric that keeps the old count of closing stage events.
+With `close_events` as the outflow the identity breaks under the sync gap
+exactly as it did before, so a tree that wants the identity-break example
+uses `close_events` there. The sync-gap
 numbers in this document were measured before that change and need a
 Breakdown run to replace.
 

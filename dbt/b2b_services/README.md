@@ -25,6 +25,12 @@ overstated for that week. Now deals won plus deals lost is closed deals on
 every day, whatever happened to the stage events. The stage-entry counts
 (`qualified_deals`, `proposals_sent`, `negotiations`) still count stage
 events, so a stage-event sync gap still shows there.
+
+`close_events` keeps the old count: closed-won and closed-lost stage events by
+event date. It equals `closed_deals` when the stage-event feed is complete.
+Under a sync gap it is short, and the open-pipeline identity written with
+`close_events` as the outflow breaks for that week, which is the
+data-quality example the identity used to give with `closed_deals`.
 `tests/assert_closed_deals_have_a_close_date.sql` fails the build if a deal in
 a closed stage has a close date in neither place.
 
