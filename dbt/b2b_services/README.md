@@ -16,6 +16,15 @@ deal that has a `closed_won` or `closed_lost` event in `crm.deal_stage_events`,
 `stage_event`). Won deals, bookings, the sales cycle and the open-pipeline grid
 all read the close date from `fct_deals`, so a close date that failed to load
 does not drop a won deal or leave a closed deal in the open pipeline.
+
+Deals lost and closed deals read the deal row too, through `fct_closed_deals`
+(one row per deal whose stage is `closed_won` or `closed_lost`). Until
+2026-12-30 they counted closing stage events, so a week of missing stage
+events left them short while deals won was complete, and the win rate was
+overstated for that week. Now deals won plus deals lost is closed deals on
+every day, whatever happened to the stage events. The stage-entry counts
+(`qualified_deals`, `proposals_sent`, `negotiations`) still count stage
+events, so a stage-event sync gap still shows there.
 `tests/assert_closed_deals_have_a_close_date.sql` fails the build if a deal in
 a closed stage has a close date in neither place.
 
@@ -30,8 +39,10 @@ model. Every metric built on it (`deals_won`, `bookings`, `avg_deal_size`,
 
     mf query --metrics deals_won,bookings --group-by deal__source
 
-`win_rate` (`deals_won / closed_deals`) can be grouped the same way, because
-`stage_events` joins to `deals` on the same key. The older names
+`win_rate` (`deals_won / closed_deals`), `deals_lost` and `closed_deals` can be
+grouped the same way, because the `closed_deals` semantic model joins to
+`deals` on the same key. It also has its own `closed_deal__outcome`,
+`closed_deal__source`, `closed_deal__industry` and `closed_deal__size_tier`. The older names
 `won_deal__source`, `won_deal__industry` and `won_deal__size_tier` still work
 and return the same numbers. `leads` by `deal__source` is a different
 question: it counts deals created in the period, won or not.

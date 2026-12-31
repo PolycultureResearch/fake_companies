@@ -1555,7 +1555,9 @@ Measured on the three-seed set: `deal_exit_rate` −30.6/−30.9/−33.4% over
 the window (`rel_change`), onset one day before `pipeline_age_days`, every
 root confirmed; under the demand anomalies it is open (−4% to +2%); under
 `stage_events_sync_gap` it falls 53% while `open_deals` does not move,
-which is the broken identity.
+which is the broken identity. (Measured before 2026-12-30. `closed_deals` now
+reads the deal row, so the exit rate does not move under the sync gap and the
+identity holds. Not remeasured.)
 
 ---
 
