@@ -81,6 +81,34 @@ def test_invoice_status_matches_payments(smoke_run):
     assert paid_ids == succeeded
 
 
+@pytest.mark.slow
+def test_open_invoices_are_the_failed_renewals():
+    """An invoice stays open only when the lifecycle ended its subscription for
+    non-payment, and every such subscription has that invoice: issued at the
+    instant it ended, with every attempt failed."""
+    cfg = load_config("configs/smoke_90d.yaml").model_copy(deep=True)
+    cfg.lifecycle.dunning_failure_rate = 0.05
+    r = generate(cfg)
+    inv = r.frames["billing.invoices"]
+    pay = r.frames["billing.payments"]
+    subs = r.frames["app_db.subscriptions"]
+    failed = subs[subs["cancel_reason"] == "payment_failed"]
+    assert len(failed) > 5
+    open_inv = inv[inv["status"] == "open"]
+    assert sorted(open_inv["subscription_id"]) == sorted(failed["subscription_id"])
+    ended_at = failed.set_index("subscription_id")["canceled_at"]
+    assert (
+        open_inv["issued_at"].to_numpy() == ended_at.loc[open_inv["subscription_id"]].to_numpy()
+    ).all()
+    attempts = pay[pay["invoice_id"].isin(open_inv["invoice_id"])]
+    assert (attempts["status"] == "failed").all()
+    assert attempts.groupby("invoice_id").size().between(2, 3).all()  # first try + 1-2 retries
+    # a subscription that asked to cancel is not billed at the renewal it ends on
+    voluntary = subs[subs["cancel_reason"] == "voluntary"]
+    at_end = inv.merge(voluntary[["subscription_id", "canceled_at"]], on="subscription_id")
+    assert not (at_end["issued_at"] == at_end["canceled_at"]).any()
+
+
 def test_failure_code_nullity(smoke_run):
     _, r = smoke_run
     pay = r.frames["billing.payments"]
@@ -93,7 +121,8 @@ def _expected_period_starts(subs: pd.DataFrame, plans: pd.DataFrame, timeline_en
     """Every period start a paid subscription should be invoiced on, computed
     with DuckDB's calendar arithmetic (the engine the dbt marts run on):
     paid start + k months (or years), for every k whose start is before the
-    spell ends, and always k = 0."""
+    spell ends, and always k = 0. A subscription that ended for non-payment
+    has one more: the invoice issued at the renewal instant it ended on."""
     import duckdb
 
     con = duckdb.connect()
@@ -106,6 +135,7 @@ def _expected_period_starts(subs: pd.DataFrame, plans: pd.DataFrame, timeline_en
                 s.subscription_id,
                 cast(s.started_at as timestamp) as started_at,
                 coalesce(cast(s.canceled_at as timestamp), cast(? as timestamp)) as end_at,
+                coalesce(s.cancel_reason = 'payment_failed', false) as payment_failed,
                 case when p.billing_period = 'annual' then 12 else 1 end as term_months
             from subs as s
             inner join plans as p on s.plan_id = p.plan_id
@@ -117,7 +147,10 @@ def _expected_period_starts(subs: pd.DataFrame, plans: pd.DataFrame, timeline_en
             started_at + to_months(cast((k + 1) * term_months as integer)) as period_end
         from paid
         cross join generate_series(0, 400) as g (k)
-        where k = 0 or started_at + to_months(cast(k * term_months as integer)) < end_at
+        where k = 0
+            or started_at + to_months(cast(k * term_months as integer)) < end_at
+            -- the renewal invoice that was never collected, issued at the end
+            or (payment_failed and started_at + to_months(cast(k * term_months as integer)) = end_at)
         order by 1, 2
         """,
         [timeline_end],

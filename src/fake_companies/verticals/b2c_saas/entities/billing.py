@@ -1,7 +1,9 @@
 """``billing.invoices`` + ``billing.payments`` — invoicing and dunning.
 
 Every paid subscription spell (``started_at`` not null) is billed from its paid
-start until it cancels (or the timeline end for still-active spells). Each spell
+start until it ends (``canceled_at``, or the timeline end for still-active
+spells). A subscription with a cancel request pending is billed like any other
+until it ends: the request only stops the renewal after it. Each spell
 uses a single plan for all of its invoices — a documented simplification, since
 mid-spell plan changes are rare. Billing is upfront at each period start, and
 periods are calendar anniversaries of the paid start: a monthly plan renews on
@@ -13,9 +15,18 @@ day never drifts. ``fct_subscription_renewals`` in the dbt project computes
 the same dates with DuckDB's month arithmetic.
 
 ``payments`` is the Tremor dataflow star table: one first attempt per invoice
-(~96.5% succeed), and a short dunning tail of 1-2 retries on failures (each
-~75% likely to clear). The blend lands the overall payment failure rate around
+(~97.5% succeed), and a short dunning tail of 1-2 retries on failures (each
+~80% likely to clear). The blend lands the overall payment failure rate around
 3-5%. An invoice is ``paid`` once any of its payments succeeds, else ``open``.
+
+Whether dunning is exhausted is the lifecycle's decision, not a draw here (it
+ends the subscription, which changes who can resurrect). A subscription with
+``cancel_reason = payment_failed`` ended on the renewal date whose invoice was
+never collected: that invoice is issued at ``canceled_at``, every attempt on
+it fails, and it stays ``open``. Every other invoice is collected, on its last
+retry at the latest. So an ``open`` invoice always belongs to a subscription
+that ended for non-payment on the invoice's issue date, and the share of
+renewal invoices left open is ``lifecycle.dunning_failure_rate``.
 
 All randomness flows from ``rng.stream("billing")``; the module never touches
 ``np.random`` directly.
@@ -30,9 +41,10 @@ from ....core import RngHub
 from ....core.calendar import Calendar
 from ....shared._util import lognormal_around, sample_labels
 from ..config import B2CSaaSScenarioConfig as ScenarioConfig
+from .lifecycle import REASON_PAYMENT_FAILED
 from .plans import PlanIndex
-
-_PERIOD_MONTHS = {"monthly": 1, "annual": 12}
+from .terms import PERIOD_MONTHS as _PERIOD_MONTHS
+from .terms import add_months as _add_months
 
 # Country -> billing currency (falls back to the company default otherwise).
 _CURRENCY_BY_COUNTRY = {
@@ -76,13 +88,12 @@ def build_billing(
         frames["billing.payments"] = _empty_payments()
         return
 
-    invoices, inv_pos = _build_invoices(cfg, cal, paid, users, plan_index)
-    payments, inv_paid = _build_payments(gen, invoices)
+    invoices, uncollected = _build_invoices(cfg, cal, paid, users, plan_index)
+    payments, inv_paid = _build_payments(gen, invoices, uncollected)
 
     invoices["status"] = np.where(inv_paid, "paid", "open")
     frames["billing.invoices"] = invoices
     frames["billing.payments"] = payments
-    del inv_pos  # positions are internal to _build_payments
 
 
 def _build_invoices(
@@ -127,6 +138,11 @@ def _build_invoices(
     k_last = (end_month - start_month) // period_m
     starts_in_window = _add_months(started, k_last * period_m) < end
     n_inv = np.maximum(1, k_last + starts_in_window)
+    # A subscription that ended for non-payment was invoiced once more, at the
+    # renewal instant it ended on (its canceled_at): the invoice that was
+    # never collected.
+    payment_failed = (paid["cancel_reason"] == REASON_PAYMENT_FAILED).to_numpy(dtype=bool)
+    n_inv = n_inv + payment_failed
 
     total = int(n_inv.sum())
     group_start = np.cumsum(n_inv) - n_inv
@@ -151,33 +167,17 @@ def _build_invoices(
             "_loaded_at": pd.NaT,
         }
     )
-    return invoices, np.arange(total)
-
-
-def _add_months(ts: np.ndarray, months: np.ndarray) -> np.ndarray:
-    """``ts`` (datetime64[s]) moved ``months`` calendar months later.
-
-    The time of day is kept. A day of the month the target month does not have
-    becomes that month's last day (Jan 31 + 1 month is Feb 28 or 29), which is
-    what DuckDB's ``timestamp + to_months(n)`` does, so the dbt models land on
-    the same instants.
-    """
-    day = ts.astype("datetime64[D]")
-    month = day.astype("datetime64[M]")
-    day_of_month = (day - month.astype("datetime64[D]")).astype(np.int64)  # 0-based
-    time_of_day = ts - day.astype("datetime64[s]")
-    target = month + np.asarray(months, dtype=np.int64).astype("timedelta64[M]")
-    target_first = target.astype("datetime64[D]")
-    last_day = ((target + np.timedelta64(1, "M")).astype("datetime64[D]") - target_first).astype(
-        np.int64
-    ) - 1
-    out_day = target_first + np.minimum(day_of_month, last_day).astype("timedelta64[D]")
-    return out_day.astype("datetime64[s]") + time_of_day
+    uncollected = np.zeros(total, dtype=bool)
+    uncollected[(group_start + n_inv - 1)[payment_failed]] = True
+    return invoices, uncollected
 
 
 def _build_payments(
-    gen: np.random.Generator, invoices: pd.DataFrame
+    gen: np.random.Generator, invoices: pd.DataFrame, uncollected: np.ndarray
 ) -> tuple[pd.DataFrame, np.ndarray]:
+    """Payment attempts for every invoice. ``uncollected`` marks the invoices
+    whose attempts all fail (the lifecycle's dunning outcome); every other
+    invoice succeeds on its last allowed retry if not before."""
     total = len(invoices)
     issued = invoices["issued_at"].to_numpy().astype("datetime64[s]")
 
@@ -199,7 +199,7 @@ def _build_payments(
     # --- First attempt for every invoice (vectorized) ---------------------- #
     delay = np.round(lognormal_around(gen, _FIRST_DELAY_MEAN_S, _FIRST_DELAY_SIGMA, total))
     created1 = issued + delay.astype("int64").astype("timedelta64[s]")
-    succ1 = gen.random(total) < _P_FIRST_SUCCESS
+    succ1 = (gen.random(total) < _P_FIRST_SUCCESS) & ~uncollected
     emit(np.arange(total), created1, succ1)
 
     # --- Dunning: 1-2 retries on the failed subset ------------------------- #
@@ -217,6 +217,8 @@ def _build_payments(
             )
             new_created = cur_created[ai] + rdelay.astype("int64").astype("timedelta64[s]")
             succ = gen.random(ai.size) < _P_RETRY_SUCCESS
+            last_retry = max_retries[ai] == r + 1
+            succ = (succ | last_retry) & ~uncollected[failed_pos[ai]]
             emit(failed_pos[ai], new_created, succ)
             cur_created[ai] = new_created
             open_[ai] = open_[ai] & ~succ

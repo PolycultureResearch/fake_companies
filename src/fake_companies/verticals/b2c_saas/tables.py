@@ -54,7 +54,14 @@ SUBSCRIPTIONS = TableSpec(
         "trial_start_at": "TIMESTAMP",
         "trial_end_at": "TIMESTAMP",
         "started_at": "TIMESTAMP",  # paid start (nullable)
-        "canceled_at": "TIMESTAMP",  # nullable
+        # When the subscriber asked to cancel (auto-renew off). Nullable: null
+        # for an end by payment failure and for a trial that expired.
+        "cancel_requested_at": "TIMESTAMP",
+        # When the subscription stopped being active (nullable). For a paid
+        # subscription this is a renewal date: the one after the request, or
+        # the one whose invoice was never collected.
+        "canceled_at": "TIMESTAMP",
+        "cancel_reason": "VARCHAR",  # voluntary | payment_failed (nullable)
         "_loaded_at": "TIMESTAMP",
     },
 )

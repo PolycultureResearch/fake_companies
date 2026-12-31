@@ -133,6 +133,18 @@ lifecycle:
   # low) and frailty^-0.5 (inactive members churn more).
   churn_engagement_gamma: 2.0
   churn_frailty_gamma: 0.5
+  # monthly_churn is the cancel-REQUEST hazard of a monthly subscriber. A
+  # request turns off auto-renew; the subscription ends on its next renewal
+  # date (cancel at period end). Annual subscribers ask at half the monthly
+  # hazard, and 70% of their requests over a term fall in the 30 days before
+  # the renewal date (the renewal reminder). About 23% of annual renewals
+  # churn, against about 3.8% of monthly renewals.
+  annual_churn_multiplier: 0.5
+  annual_renewal_window_days: 30
+  annual_renewal_window_share: 0.7
+  # Passive churn: 0.3% of renewal invoices fail every payment attempt, and
+  # the subscription ends on that renewal date (cancel_reason payment_failed).
+  dunning_failure_rate: 0.003
 
 engagement:
   dau_over_active:

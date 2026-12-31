@@ -73,7 +73,12 @@ export FAKE_DB=$(cd .. && pwd)/out/smoke.duckdb
 `trial_conversion_rate`, `new_subscriptions`, `churned_subscriptions`,
 `active_subscriptions`, `mrr`, `new_mrr`, `expansion_mrr`, `contraction_mrr`,
 `churned_mrr`, `arpu`, `customer_churn_rate`, `daily_churn_rate`,
-`subscriptions_up_for_renewal`, `churned_renewals`, `dau`, `wau`, `product_events`,
+`subscriptions_up_for_renewal`, `churned_renewals`,
+`voluntary_churned_subscriptions`, `involuntary_churned_subscriptions`,
+`voluntary_churned_renewals`, `involuntary_churned_renewals`,
+`voluntary_churn_rate`, `involuntary_churn_rate`,
+`daily_voluntary_churn_rate`, `daily_involuntary_churn_rate`,
+`cancellation_requests`, `daily_cancellation_request_rate`, `dau`, `wau`, `product_events`,
 `revenue`, `payment_failure_rate`.
 
 Common dimensions (where the grain allows): `plan`, `signup_channel`, `country`,
@@ -81,13 +86,41 @@ Common dimensions (where the grain allows): `plan`, `signup_channel`, `country`,
 
 ### Churn
 
-Two rates, because they answer different questions.
+How a subscription ends in this data:
+
+- **Cancel at period end (voluntary).** A subscriber who asks to cancel turns
+  off auto-renew. That is a `cancel_request` event, and
+  `subscriptions.cancel_requested_at`. The subscription stays active and paid
+  until its next renewal date and ends there: a `cancel` event at the renewal
+  instant, and `subscriptions.canceled_at`. Monthly and annual plans both work
+  this way. A request whose renewal date is after the last day of data has no
+  `cancel` yet, and the subscription is still `active`.
+- **Payment failure (involuntary).** When every payment attempt on a renewal
+  invoice fails, the subscription ends on the renewal date that invoice was
+  issued on. There is a `cancel` event at that instant and no
+  `cancel_request`. The invoice stays `open`.
+- `subscriptions.cancel_reason` is `voluntary` or `payment_failed`. The marts
+  carry it as `churn_type`: `voluntary` or `involuntary`.
+
+So churn is always dated on a renewal date, and MRR and active subscriptions
+drop on that date. The day a subscriber asked to cancel is a different date
+and a different metric:
+
+- `cancellation_requests` counts cancel requests on the day they were made
+  (from `fct_cancellation_requests`). `daily_cancellation_request_rate` is
+  requests over subscription-days. These are not churn. They lead it by up to
+  a month on a monthly plan and up to a year on an annual plan.
+- `churned_subscriptions` counts subscriptions on the day they ended. It is
+  `voluntary_churned_subscriptions + involuntary_churned_subscriptions`.
+
+Two churn rates, because they answer different questions.
 
 - `customer_churn_rate` is renewal-based, and is the headline rate: of the
-  subscriptions up for renewal in the period, the share that had cancelled
+  subscriptions up for renewal in the period, the share that did not renew
   (`churned_renewals / subscriptions_up_for_renewal`). It comes from
   `fct_subscription_renewals`, built from `app_db.subscription_events` and
-  `app_db.plans`:
+  `app_db.plans` (the reason a subscription ended is read from
+  `app_db.subscriptions`):
   - A subscription's paid term starts at its `trial_convert`, `direct_convert`
     or `resurrect` event. A resurrect opens a new `subscription_id`, so it
     starts a new first term.
@@ -102,24 +135,37 @@ Two rates, because they answer different questions.
     dates where they were; they never switch billing period in this data
     (`tests/assert_plan_changes_keep_billing_period.sql` fails if one does).
   - A subscription is up for renewal in a period when one of its renewal dates
-    falls in it. It renewed if it was still active at that instant, and
-    churned if it cancelled during the term.
-  - A cancel is counted once, on the renewal date it prevented, not on the day
-    of the cancel. A cancel whose renewal date is after the last day of data
-    is not counted yet.
-  - Dimensions: `renewal__plan` (the plan in force when the term ended) and
-    `renewal__billing_period`. Annual renewals churn at about ten times the
-    monthly rate, since a year gives twelve times as long to cancel, so read
-    the blended rate with the mix in mind or group by billing period.
-- `daily_churn_rate` is per-day: cancels divided by subscription-days
-  (`churned_subscriptions / subscription_day_count`). On one day it is the
-  day's cancels over the day's active subscriptions. Over a month it is still
-  a rate per day (about 0.0013 where the renewal-based rate is about 0.04).
-  Cancels count on the day they happen, so this is the one for breakdowns,
-  day-level series and anomaly detection.
+    falls in it. It renewed if it was still active after that instant, and
+    churned if it ended there
+    (`tests/assert_subscriptions_end_on_a_renewal.sql`).
+  - `voluntary_churn_rate` and `involuntary_churn_rate` split it and add up
+    to it (`voluntary_churned_renewals` and `involuntary_churned_renewals`
+    over the same denominator). Use these to split the rate. Grouping
+    `customer_churn_rate` by `renewal__churn_type` splits the denominator as
+    well, so every churned group reads 100%; the dimension is for the counts.
+  - Dimensions: `renewal__plan` (the plan in force when the term ended),
+    `renewal__billing_period` and `renewal__churn_type`. In White Cube about
+    23% of annual renewals churn and about 3.8% of monthly renewals, so read
+    the blended rate with the mix in mind or group by billing period. Annual
+    subscribers ask to cancel at half the monthly hazard
+    (`lifecycle.annual_churn_multiplier`), and most of their requests come in
+    the 30 days before the renewal date
+    (`lifecycle.annual_renewal_window_days` and `_share`).
+  - Involuntary churn is about 0.3% of renewals
+    (`lifecycle.dunning_failure_rate`), about 7% of all churn.
+- `daily_churn_rate` is per-day: subscriptions that ended divided by
+  subscription-days (`churned_subscriptions / subscription_day_count`). On
+  one day it is the day's ends over the day's active subscriptions. Over a
+  month it is still a rate per day (about 0.0011 where the renewal-based rate
+  is about 0.04). `daily_voluntary_churn_rate` and
+  `daily_involuntary_churn_rate` split it. Because a subscription ends on a
+  renewal date, `churned_subscriptions` and `churned_renewals` are equal on
+  every day; the two rates differ only in the denominator.
 
 `tests/assert_renewals_reconcile_with_subscriptions.sql` recomputes the daily
 renewals due and churned from the `app_db.subscriptions` row and compares.
+`tests/assert_churn_reasons_match_events_and_invoices.sql` holds
+`cancel_reason` to the event stream and to `billing.invoices`.
 
 ### Active users
 
@@ -149,6 +195,6 @@ from the event stream (the raw `subscriptions.plan_id` is only the final plan)
 and explodes it across the time spine, one row per active subscription per day.
 A subscription is on a plan from a `trial_convert`, a `direct_convert` (a paid
 start with no trial), a `resurrect`, an `upgrade` or a `downgrade`, until its
-next event. Both models read the same events, so net new MRR over a window
+`cancel` event. A `cancel_request` keeps it on its plan and moves no MRR. Both models read the same events, so net new MRR over a window
 equals the change in MRR across it
 (`tests/assert_mrr_movements_telescope_to_mrr.sql`).

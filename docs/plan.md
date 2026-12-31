@@ -77,8 +77,8 @@ fake_companies/
 - `web.sessions` — session_id PK, anonymous_id, user_id NULL, channel (paid_search|paid_social|display|organic|direct|referral|email), utm_campaign NULL, country, device, started_at (event_time), duration_seconds, page_views, landing_page
 - `app_db.users` — user_id PK, email, full_name, country, signup_channel, device_at_signup, created_at
 - `app_db.plans` — plan_id PK, name (free|basic|pro), billing_period, price, currency
-- `app_db.subscriptions` — one row per spell: subscription_id PK, user_id, plan_id, status (trialing|active|past_due|canceled), trial_start_at, trial_end_at, started_at, canceled_at NULL
-- `app_db.subscription_events` — MRR-movement source: event_id PK, subscription_id, user_id, event_type (trial_start|trial_convert|new|upgrade|downgrade|cancel|resurrect|trial_expire), from_plan_id, to_plan_id, occurred_at
+- `app_db.subscriptions` — one row per spell: subscription_id PK, user_id, plan_id, status (trialing|active|past_due|canceled), trial_start_at, trial_end_at, started_at, cancel_requested_at NULL (when the subscriber asked to cancel), canceled_at NULL (when the subscription ended: a renewal date), cancel_reason NULL (voluntary|payment_failed)
+- `app_db.subscription_events` — MRR-movement source: event_id PK, subscription_id, user_id, event_type (trial_start|trial_convert|new|upgrade|downgrade|cancel_request|cancel|resurrect|trial_expire; `cancel_request` is the day auto-renew went off, `cancel` the renewal date the subscription ended on), from_plan_id, to_plan_id, occurred_at
 - `billing.invoices` — invoice_id PK, subscription_id, user_id, amount, currency, period_start/end, status, issued_at
 - `billing.payments` — Tremor dataflow star: payment_id PK, invoice_id, user_id, amount, currency (PSI target), payment_method, status, failure_code NULL, created_at (event_time)
 - `product.events` — big table: event_id PK, user_id, event_name (7-ish features), plan_at_event, country, device, occurred_at (day/night intraday shape), 15-min micro-batch loading

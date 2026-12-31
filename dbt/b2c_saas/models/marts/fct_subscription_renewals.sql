@@ -1,8 +1,9 @@
 -- One row per renewal that came due. Grain: (subscription_id, term_number).
 -- Feeds the renewal-based customer_churn_rate: of the subscriptions up for
--- renewal in a period, the share that had cancelled.
+-- renewal in a period, the share that did not renew.
 --
--- Definitions (all from app_db.subscription_events and app_db.plans):
+-- Definitions (from app_db.subscription_events and app_db.plans; only the
+-- reason a subscription ended is read from app_db.subscriptions):
 --
 --   Paid start   The subscription's trial_convert, direct_convert or resurrect
 --                event. A subscription has one; a resurrect opens a new
@@ -23,17 +24,28 @@
 --                tests/assert_renewals_match_invoice_periods checks it.
 --   Renewal      The instant a term ends, paid start + k periods. The
 --                subscription is up for renewal on that date: it either
---                renews (a new term starts, and billing issues an invoice) or
---                it has cancelled.
---   Churned      The subscription cancelled during the term, so the renewal
---                did not happen. The cancel is attributed to the renewal it
---                prevented, on the renewal date, not to the day of the cancel.
---                An annual subscriber who cancels in month two counts as churn
---                in the month their year would have renewed.
+--                renews (a new term starts, and billing issues an invoice
+--                that is collected) or it ends there.
+--   Churned      The subscription ended at this renewal. Subscriptions only
+--                end on a renewal date, so the cancel event carries the
+--                renewal instant (tests/assert_subscriptions_end_on_a_renewal).
+--                Two ways, in churn_type:
+--                  voluntary    The subscriber asked to cancel during the
+--                               term (a cancel_request event, kept here as
+--                               cancel_requested_at). Auto-renew went off and
+--                               the subscription ran to the end of the term it
+--                               had paid for. An annual subscriber who asks in
+--                               month two counts as churn in the month their
+--                               year ends.
+--                  involuntary  Every payment attempt on the invoice for the
+--                               next term failed. The subscription ended on
+--                               the renewal date that invoice was issued on,
+--                               and there is no cancel request.
 --
 -- Only renewals that have come due are kept (renewal_date on or before the
--- last day of the subscription event stream). A cancel whose renewal date is
--- still in the future is not here yet; it appears when that date arrives.
+-- last day of the subscription event stream). A cancel request whose renewal
+-- date is still in the future is not here yet; it appears when that date
+-- arrives.
 with events as (
 
     select * from {{ ref('stg_subscription_events') }}
@@ -58,11 +70,23 @@ paid_starts as (
 
 cancels as (
 
+    -- the end of the subscription: the renewal instant it did not renew at
     select
         subscription_id,
         min(occurred_at) as canceled_at
     from events
     where event_type = 'cancel'
+    group by 1
+
+),
+
+cancel_requests as (
+
+    select
+        subscription_id,
+        min(occurred_at) as cancel_requested_at
+    from events
+    where event_type = 'cancel_request'
     group by 1
 
 ),
@@ -84,6 +108,9 @@ subscriptions as (
         s.user_id,
         s.started_at,
         c.canceled_at,
+        cr.cancel_requested_at,
+        case when sub.cancel_reason = 'payment_failed' then 'involuntary' else 'voluntary' end
+            as end_churn_type,
         p.billing_period,
         case when p.billing_period = 'annual' then 12 else 1 end as term_months,
         -- the paid spell ends at the cancel, or is still running the day after
@@ -92,6 +119,8 @@ subscriptions as (
     from paid_starts as s
     cross join data_bounds as b
     left join cancels as c on s.subscription_id = c.subscription_id
+    left join cancel_requests as cr on s.subscription_id = cr.subscription_id
+    left join {{ ref('stg_subscriptions') }} as sub on s.subscription_id = sub.subscription_id
     left join {{ ref('dim_plans') }} as p on s.start_plan_id = p.plan_id
 
 ),
@@ -147,7 +176,9 @@ renewals as (
         t.started_at + to_months((t.term_number - 1) * t.term_months) as term_start_at,
         t.started_at + to_months(t.term_number * t.term_months)       as renewal_at,
         t.canceled_at is not null and t.term_number = t.terms_started as is_churned,
-        t.canceled_at
+        t.canceled_at,
+        t.cancel_requested_at,
+        t.end_churn_type
     from terms as t
 
 ),
@@ -196,8 +227,14 @@ select
     p.plan_name as plan,
     r.billing_period,
     r.term_months,
+    case when r.is_churned then r.cancel_requested_at end as cancel_requested_at,
     case when r.is_churned then r.canceled_at end as canceled_at,
+    case when r.is_churned then r.end_churn_type end as churn_type,
     case when r.is_churned then 1 else 0 end as is_churned,
+    case when r.is_churned and r.end_churn_type = 'voluntary' then 1 else 0 end
+        as is_voluntary_churn,
+    case when r.is_churned and r.end_churn_type = 'involuntary' then 1 else 0 end
+        as is_involuntary_churn,
     case when r.is_churned then 0 else 1 end as is_renewed
 from renewals as r
 cross join data_bounds as b

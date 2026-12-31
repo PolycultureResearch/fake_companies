@@ -8,7 +8,12 @@
 # rate in the semantic layer, so the tree's rate node is daily_churn_rate and
 # cancellations are subscription_day_count * daily_churn_rate (see
 # docs/canonical_trees.md). That edit has not been run through Breakdown, and
-# the demo tree there still names customer_churn_rate. Keep the two
+# the demo tree there still names customer_churn_rate. Since 2026-12-30 a
+# cancel request ends the subscription on its next renewal date, so
+# churned_subscriptions and daily_churn_rate lag the request by up to a
+# billing term; the member_activity_rate -> daily_churn_rate edge below was
+# written for immediate cancels and has not been revisited (see
+# docs/canonical_trees.md). Keep the two
 # in step: a change to either changes every White Cube score (Breakdown's
 # evaluation spec §4.3). docs/canonical_trees.md reviews it beside the other
 # three and lists what it would change.

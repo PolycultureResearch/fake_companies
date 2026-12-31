@@ -2,37 +2,37 @@
   "reference_b2c_saas": {
     "ad_platform.ad_spend.parquet": "e5e95a82187e64425469f73875c052131dda6a5f0322b5ce7768d007f89295cb",
     "app_db.plans.parquet": "6427d4c9273e191876a80a56bd17ca750c9b5de0236a8f40ba289999642e5188",
-    "app_db.subscription_events.parquet": "6d213fd6e60b72b22dea4f6752f35ecd7ff2266e6450a969cbab4c610c202dcd",
-    "app_db.subscriptions.parquet": "c5f4b31e7e984ba6b609467ad76d157b53b7b0acfd185cdd702825ea75fdfc88",
+    "app_db.subscription_events.parquet": "0f8244eb5c11a274ea291b85bfbc4d14cefb9fcefa6a9fe685921fd90f275e49",
+    "app_db.subscriptions.parquet": "0aafde87b6192a667b49993988c01fdf52a6b070451af5efa5020a71ba0b8525",
     "app_db.users.parquet": "9ad46257641042f8485448f85ba4d61b9b9a67dd87567a4807eb8db76a88e4e4",
-    "billing.invoices.parquet": "cce8f8440e39f9536403d36e2c9eef851521861a97c186494b82b7abb5e986ab",
-    "billing.payments.parquet": "d7fd6a2ffeb1332ccc51dcf83db49ca3262f0aef7fffb22b6abb440ef78c7807",
-    "meta.ground_truth.parquet": "605e3a4784152da474dd2472970a6bc5bbd566a53010b61fa8baf9b6273908a8",
-    "product.events.parquet": "91031d3590dea3d19f49d95b73916ec17ee0982ed3bfdef2c22b2087fc36a99e",
-    "web.sessions.parquet": "9ccbce9f672d238b108cfb17b96e8c4fabdcb174383808d96dd7c8ab690d23ed"
+    "billing.invoices.parquet": "348b8ca8247044027184abab26c72cf9d284bb759e85d0cc846ad453bf10c0c2",
+    "billing.payments.parquet": "6bdbbe16ee1f22e2729c52152d5e49aa1b7e1299e6d31455dc16f3a29e449521",
+    "meta.ground_truth.parquet": "7a2813fb9a34d07ff87c765c35dbaf6d49f949601e82ece92f680cbb277c90d4",
+    "product.events.parquet": "b482c61cf7bf7a2c0ab5a5384dc5a63eb8bd63b534c77521c311fab9577268e0",
+    "web.sessions.parquet": "e626c0c0af7f5c6dc461d3842d218888b42f5d188bae19f40be98ff7473c867b"
   },
   "white_cube_b2c_app": {
     "ad_platform.ad_spend.parquet": "cb7f3829bc1a716bfe61cda12b187d968e4a7824fbaf1040ade14990cbb35e0e",
     "app_db.plans.parquet": "28231cfe412c2c7e0fcd129d914ff7cfe625a842b0263d152c0ce0249acf5152",
-    "app_db.subscription_events.parquet": "0ed623c0ee1dbad1918ea882eb473429473aacb76e31fcd3c23c746d630c2b41",
-    "app_db.subscriptions.parquet": "cf27d5e2e804c0a7db342caf47a5e1fc22097efa0d69646a4eb8fa0186330526",
+    "app_db.subscription_events.parquet": "9fde93c1af27126d387eaf188213968c580580550d82d996a75ab4c85f057e98",
+    "app_db.subscriptions.parquet": "ab19166bffb1d387ada9d71fa010f106430637330948d9571db0bb1a2c3669cd",
     "app_db.users.parquet": "046c309b3efe7b4545ffa0bd8dbc6fbf6be14708ba9a1980e0f7bc14e3b13296",
-    "billing.invoices.parquet": "4d89e2cb840abc3fa879873e3c89d4e8de070f4e39318859858630a65d8b7e93",
-    "billing.payments.parquet": "5af93f7a35222606ba8b0281008866c03cc34dcd0bcbed85cd6fae9d4b14fe0b",
-    "meta.ground_truth.parquet": "f15f0a20291bf98262e349a3ee3891d0f418612685cbc257d9c8e6ec3581195d",
-    "product.events.parquet": "9022467eb79e31d8b0d95194ad1859d297551b674245e564171efcb55eb74c95",
-    "web.sessions.parquet": "6ba244912dea5baadd047b7b13d980b62b34700f6d0dd6ef79b68e956a80d9e1"
+    "billing.invoices.parquet": "7f518388412268beac639d24e977582fe2374cffd2dc8994af8ba2c93a8976f9",
+    "billing.payments.parquet": "249e1716893748b32df0eb16a992b4d60e66c2c9283257288488a203410769b4",
+    "meta.ground_truth.parquet": "97497f8faed5b361aa7e8b10b9a36c2bf0c14569e614d75f11903fb67aae862a",
+    "product.events.parquet": "930c7e962a135cf26357f337373d3f656df2e51f06b010526e2c0a7830eabaf0",
+    "web.sessions.parquet": "842e8252dff948af0f17b90fcca82ae8e2f617de1bb360c9563621e0fa984fda"
   },
   "smoke_90d": {
     "ad_platform.ad_spend.parquet": "6b257c54bd8c3f8e9b940c025d58f4698d0a4ba416fa521da0e0ae720452d533",
     "app_db.plans.parquet": "6c006f49260a5254eb4d9bfaa453826c3442bb9157f0a6037fd58761e0e7f108",
-    "app_db.subscription_events.parquet": "cfb14a7e8552edeaf50a59d16da4512360faa511aae07bd38d3fa3c4543ea032",
-    "app_db.subscriptions.parquet": "56c7d59a9168c078c913e0a0d08f0a9fce29665f8500897d9979e72ee72367e9",
+    "app_db.subscription_events.parquet": "7d9337f61afd59cbcaeed8a6fa5d9aa1c0af01d3d70a6862fa94464f9e4ef38c",
+    "app_db.subscriptions.parquet": "6dae2705a0c8380a4d0e9d2659e46f359dbb0fc1202c9d85fb7e9398996b6028",
     "app_db.users.parquet": "ced4e39b7f45b28fcfe9c8f7a31477354060712e1805ffe6c499f22e478ed460",
-    "billing.invoices.parquet": "de3e42dc1e413f62d978f1014b6a08704b737b81a654d851c1e71c2dea429496",
-    "billing.payments.parquet": "85cb226fc5f8545389a3ebef791662c4777634d5d781c8bdea9a5d1cd5dceb2a",
+    "billing.invoices.parquet": "b29b8086d8edbbb957b98b38ce3414dbf6839d394fa37f4415892c9f4792cdbc",
+    "billing.payments.parquet": "7077aeb47e86feb10833adb319c1c1d79a6b2ab8887f50c3d1fd36893fd823ba",
     "meta.ground_truth.parquet": "546c4de0b9f75a4e4d87c5162abe05a92941e4b40018cae5483d8bd6b47e7885",
-    "product.events.parquet": "e582e6ee4de2e8698b481b22d56edb694e7a70a8f1fc43af7ac162c3436dbda3",
+    "product.events.parquet": "c192dc0b3054a27ce7cab8aa132358990ac1644f67fef4a65f26d7e74c47c46c",
     "web.sessions.parquet": "29e689c3470acdcc095d2a2ced49d17c6254777f920f288d2a31dfa37c5aaa71"
   }
 }

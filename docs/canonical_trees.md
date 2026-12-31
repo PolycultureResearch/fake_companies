@@ -401,6 +401,25 @@ tree must change in step before White Cube scores are compared again. The
 ground-truth `root_metric_rate` of a `churn.<plan>` anomaly is now
 `daily_churn_rate`.
 
+**Cancel at period end (2026-12-30).** A cancel request now ends the
+subscription on its next renewal date, so `churned_subscriptions` and
+`daily_churn_rate` are dated on renewal dates and lag the request by up to a
+month (monthly plans) or a year (annual plans). The tree is unchanged, and
+its identities still hold: `churned_subscriptions = subscription_day_count ×
+daily_churn_rate` and `churned_mrr = churned_subscriptions × churn_arpu` are
+exact. What no longer holds as written is the learned edge
+`member_activity_rate → daily_churn_rate`, which assumes the low-engagement
+week is the week the subscription ends. Engagement moves the request hazard,
+so the contemporaneous edge is now `member_activity_rate →
+daily_cancellation_request_rate` (requests over subscription-days, with
+`cancellation_requests` as its count), and churn follows it with the lag
+above. Proposed, not made: move the edge to the request rate and learn
+`churned_subscriptions` from lagged requests. It needs a run through
+Breakdown first. The ground-truth root of a `churn.<plan>` anomaly is now
+`cancellation_requests`, and its `root_metric_rate` is
+`daily_cancellation_request_rate`; the tree has neither node, so a runner
+that matches on the root will not find it until the tree gains them.
+
 Proposed, not made: carry `mrr` as a stock beside `active_subscriptions`
 (today the tree explains flows only, so an analyst asking "why is MRR lower
 than last quarter" must sum `net_new_mrr`); and a price node for plans,

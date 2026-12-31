@@ -136,6 +136,8 @@ semantic_models:
   # ----------------------------------------------------------------------- #
   - name: mrr_movements
     description: MRR-moving subscription events (new/expansion/contraction/churned).
+      A churned row is dated on the day the subscription ended, which is a
+      renewal date, not the day the subscriber asked to cancel.
     model: ref('fct_mrr_movements')
     defaults:
       agg_time_dimension: event_date
@@ -157,6 +159,11 @@ semantic_models:
       - name: plan
         type: categorical
       - name: category
+        type: categorical
+      - name: churn_type
+        description: How a churned subscription ended - voluntary (the subscriber
+          asked to cancel) or involuntary (payment failed). Null on rows that
+          are not churn.
         type: categorical
     measures:
       - name: new_mrr
@@ -188,9 +195,46 @@ semantic_models:
         agg: sum
         expr: is_direct_conversion
       - name: churned_subscriptions
-        description: Count of cancellations.
+        description: Subscriptions that ended, on the day they ended.
         agg: sum
         expr: is_churned_subscription
+      - name: voluntary_churned_subscriptions
+        description: Subscriptions that ended because the subscriber asked to cancel.
+        agg: sum
+        expr: is_voluntary_churn
+      - name: involuntary_churned_subscriptions
+        description: Subscriptions that ended because payment failed.
+        agg: sum
+        expr: is_involuntary_churn
+
+  - name: cancellation_requests
+    description: Cancel requests (one row per subscription that asked to cancel),
+      dated on the day of the request. The subscription ends later, on its next
+      renewal date.
+    model: ref('fct_cancellation_requests')
+    defaults:
+      agg_time_dimension: request_date
+    entities:
+      - name: cancellation_request
+        type: primary
+        expr: subscription_id
+      - name: user
+        type: foreign
+        expr: user_id
+    dimensions:
+      - name: request_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: plan
+        type: categorical
+      - name: billing_period
+        type: categorical
+    measures:
+      - name: cancellation_requests
+        description: Count of cancel requests.
+        agg: sum
+        expr: 1
 
   - name: subscription_days
     description: Daily active-subscription snapshot (one row per active sub per day).
@@ -267,6 +311,11 @@ semantic_models:
         type: categorical
       - name: billing_period
         type: categorical
+      - name: churn_type
+        description: How a churned renewal ended - voluntary (the subscriber asked
+          to cancel during the term) or involuntary (payment for the next term
+          failed). Null on renewals that happened.
+        type: categorical
     measures:
       - name: subscriptions_up_for_renewal
         description: Subscriptions whose billing term ended on the day - the ones that
@@ -274,10 +323,19 @@ semantic_models:
         agg: sum
         expr: 1
       - name: churned_renewals
-        description: Subscriptions up for renewal on the day that had cancelled during
-          the term, so did not renew.
+        description: Subscriptions up for renewal on the day that did not renew.
         agg: sum
         expr: is_churned
+      - name: voluntary_churned_renewals
+        description: Subscriptions up for renewal on the day that had asked to cancel
+          during the term, so did not renew.
+        agg: sum
+        expr: is_voluntary_churn
+      - name: involuntary_churned_renewals
+        description: Subscriptions up for renewal on the day whose payment for the
+          next term failed, so did not renew.
+        agg: sum
+        expr: is_involuntary_churn
 
   # ----------------------------------------------------------------------- #
   # Billing

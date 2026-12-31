@@ -272,8 +272,8 @@ bytes, whichever other worlds are in the set.
   `z_extended` (the window test) and `moved`.
 - `root_metric_rate`: when the root is a rate's numerator count (a
   `return_rate.<category>` anomaly roots at `returned_units`, a `churn.<plan>`
-  anomaly at `churned_subscriptions`, because MetricFlow cannot slice those
-  ratios), the rate itself (`return_rate`, `daily_churn_rate`). A tree whose
+  anomaly at `cancellation_requests`, because MetricFlow cannot slice those
+  ratios), the rate itself (`return_rate`, `daily_cancellation_request_rate`). A tree whose
   node is the rate matches on this. Null otherwise. Written by every run.
 - `metrics_moved`: every metric whose total moved, declared or not. `[]` means
   the anomaly moved no metric — true of most data-quality anomalies, whose
@@ -403,8 +403,8 @@ MetricFlow rule: `arpu`'s denominator is
 `last_day`, the same last-day count of active subscriptions that
 `input_time_aggregation` (`end_of_period`) gives, so it agrees with
 MetricFlow at week and month grain. Both churn rates (`customer_churn_rate`,
-churned renewals over renewals due, and `daily_churn_rate`, cancels over
-subscription-days) are ratios of sums.
+churned renewals over renewals due, and `daily_churn_rate`, churned
+subscriptions over subscription-days) are ratios of sums.
 
 **Read the measured numbers as effect plus noise.** A single world and its null
 twin share a seed, but most entity builders draw for the whole timeline from one
@@ -443,6 +443,17 @@ repo checkout but not the dbt extra. `--no-effects` skips them.
 `customer_churn_rate`, `daily_churn_rate`, `dau`, `wau`, `product_events`, `revenue`,
 `payment_failure_rate`. Dimensions where grain allows: `plan`, `signup_channel`,
 `country`, `device`.
+
+A `churn.<plan>` anomaly raises the cancel-request hazard. It moves
+`cancellation_requests` on the day. A request ends the subscription on its
+next renewal date (cancel at period end), so `churned_subscriptions`,
+`churned_mrr`, both churn rates, `active_subscriptions` and `mrr` follow up to
+a month later for monthly subscribers and up to a year later for annual ones.
+Churn splits into voluntary and involuntary (payment failed):
+`voluntary_churned_subscriptions`, `involuntary_churned_subscriptions`, the
+same pair for `churned_renewals`, and the rates `voluntary_churn_rate`,
+`involuntary_churn_rate`, `daily_voluntary_churn_rate`,
+`daily_involuntary_churn_rate`. `dbt/b2c_saas/README.md` has the definitions.
 
 > Current scope is B2C SaaS (freemium + trial → subscription). Plan tiers,
 > channels, and countries are config-driven, but the entity model (sessions →

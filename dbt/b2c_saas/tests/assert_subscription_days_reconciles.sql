@@ -6,7 +6,8 @@
 -- "latest-event-wins" — for each sampled day, take each subscription's most
 -- recent event on/before that day; it is active iff that event put it on a
 -- plan: trial_convert, direct_convert (a paid start with no trial), resurrect,
--- upgrade or downgrade. Raw rows are deduplicated on event_id (latest load).
+-- upgrade, downgrade or cancel_request (a request leaves the subscription
+-- active until its cancel event on the renewal date). Raw rows are deduplicated on event_id (latest load).
 -- Any day where active_subs or MRR disagree is returned (=> test fails).
 
 with sample_days as (
@@ -62,7 +63,9 @@ raw_active as (
         rl.to_plan_id as plan_id
     from raw_latest as rl
     where rl.rn = 1
-      and rl.event_type in ('trial_convert', 'direct_convert', 'resurrect', 'upgrade', 'downgrade')
+      and rl.event_type in (
+          'trial_convert', 'direct_convert', 'resurrect', 'upgrade', 'downgrade', 'cancel_request'
+      )
 
 ),
 

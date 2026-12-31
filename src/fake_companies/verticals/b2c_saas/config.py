@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from ...config.schema import _Base, validate_segment_dims
 from ...config.sections import WebScenarioConfig
@@ -50,6 +50,23 @@ class LifecycleConfig(_Base):
     # configured mean hazard. 0.0 = uncoupled.
     churn_engagement_gamma: float = 0.0
     churn_frailty_gamma: float = 0.0
+    # Annual subscribers. `monthly_churn` is the cancel-request hazard of a
+    # monthly subscriber; an annual subscriber's monthly-equivalent hazard is
+    # that times `annual_churn_multiplier` (1.0 = the same hazard as monthly).
+    annual_churn_multiplier: float = Field(default=0.5, ge=0.0)
+    # Renewal-reminder effect: `annual_renewal_window_share` of an annual
+    # subscriber's cancel-request hazard over a term falls in the last
+    # `annual_renewal_window_days` days before the renewal date, and the rest
+    # is spread evenly over the other days of the term. The hazard summed over
+    # the term is unchanged. A share equal to window_days / 365 is a flat
+    # hazard.
+    annual_renewal_window_days: int = Field(default=30, ge=1, le=180)
+    annual_renewal_window_share: float = Field(default=0.7, ge=0.0, le=1.0)
+    # Passive (involuntary) churn: P(every payment attempt on a renewal
+    # invoice fails). The subscription then ends on that renewal date with
+    # cancel_reason = payment_failed. A subscription's first invoice always
+    # collects. 0.0 = no passive churn.
+    dunning_failure_rate: float = Field(default=0.003, ge=0.0, le=1.0)
 
 
 class EngagementConfig(_Base):

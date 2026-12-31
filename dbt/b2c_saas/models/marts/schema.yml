@@ -74,8 +74,45 @@ models:
           - not_null
           - accepted_values:
               values: ['new', 'expansion', 'contraction', 'churned']
+      - name: churn_type
+        description: On a churned row, how the subscription ended - voluntary (the
+          subscriber asked to cancel) or involuntary (payment failed). Null on
+          other rows.
+        tests:
+          - accepted_values:
+              values: ['voluntary', 'involuntary']
       - name: movement_amount
         tests: [not_null]
+
+  - name: fct_cancellation_requests
+    description: One row per cancel request, dated on the day the subscriber asked
+      to cancel. The subscription stays active until its next renewal date
+      (scheduled_end_at) and ends there.
+    columns:
+      - name: subscription_id
+        tests: [unique, not_null]
+      - name: request_date
+        tests: [not_null]
+      - name: plan
+        tests: [not_null]
+      - name: billing_period
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['monthly', 'annual']
+      - name: scheduled_end_at
+        description: The renewal instant the subscription ends on - the first one
+          after the request.
+        tests: [not_null]
+      - name: has_ended
+        description: 1 when that instant is inside the data, so the subscription
+          has ended. 0 when it is still active.
+        tests:
+          - accepted_values:
+              values: [0, 1]
+              quote: false
+      - name: days_before_renewal
+        description: Days from the request date to the date the subscription ends.
 
   - name: fct_subscription_days
     description: Daily active-subscription snapshot (one row per active subscription per day).
@@ -94,8 +131,9 @@ models:
     description: One row per renewal that came due - a paid subscription reaching the end
       of a billing term (one calendar month on a monthly plan, one year on an annual
       plan, counted from its paid start, so renewals fall on the anniversary of
-      the start day; a day the month lacks becomes the month's last day). is_churned marks a renewal that did not happen because the
-      subscription cancelled during the term.
+      the start day; a day the month lacks becomes the month's last day). is_churned marks a renewal that did not happen - the
+      subscriber had asked to cancel during the term (voluntary) or payment for
+      the next term failed (involuntary).
     columns:
       - name: renewal_id
         description: subscription_id and term_number.
@@ -114,12 +152,25 @@ models:
         description: The plan in force when the term ended.
         tests: [not_null]
       - name: is_churned
-        description: 1 when the subscription cancelled during the term, else 0.
+        description: 1 when the subscription ended at this renewal, else 0.
         tests:
           - not_null
           - accepted_values:
               values: [0, 1]
               quote: false
+      - name: churn_type
+        description: On a churned renewal, voluntary (a cancel request during the
+          term) or involuntary (payment for the next term failed). Null on a
+          renewal that happened.
+        tests:
+          - accepted_values:
+              values: ['voluntary', 'involuntary']
+      - name: cancel_requested_at
+        description: On a voluntary churned renewal, when the subscriber asked to
+          cancel. Null otherwise.
+      - name: canceled_at
+        description: On a churned renewal, when the subscription ended - the
+          renewal instant. Null otherwise.
 
   - name: fct_invoices
     description: One row per invoice.
