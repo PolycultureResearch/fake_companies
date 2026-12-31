@@ -139,12 +139,50 @@ metrics:
         fill_nulls_with: 0
 
   - name: churned_subscriptions
-    description: Cancelled subscriptions, counted on the day of the cancel.
+    description: Subscriptions that ended, counted on the day they ended. A
+      subscription ends on a renewal date - the one after the subscriber asked
+      to cancel (cancel at period end), or the one whose payment failed. The
+      day of the request is cancellation_requests. Equals
+      voluntary_churned_subscriptions + involuntary_churned_subscriptions.
     type: simple
     label: Churned Subscriptions
     type_params:
       measure:
         name: churned_subscriptions
+        fill_nulls_with: 0
+
+  - name: voluntary_churned_subscriptions
+    description: Subscriptions that ended because the subscriber asked to cancel,
+      counted on the day they ended (the renewal date after the request).
+    type: simple
+    label: Voluntary Churned Subscriptions
+    type_params:
+      measure:
+        name: voluntary_churned_subscriptions
+        fill_nulls_with: 0
+
+  - name: involuntary_churned_subscriptions
+    description: Subscriptions that ended because every payment attempt on a
+      renewal invoice failed (passive churn), counted on the renewal date that
+      invoice was issued on.
+    type: simple
+    label: Involuntary Churned Subscriptions
+    type_params:
+      measure:
+        name: involuntary_churned_subscriptions
+        fill_nulls_with: 0
+
+  - name: cancellation_requests
+    description: Cancel requests, counted on the day the subscriber asked to
+      cancel. Not churn - the subscription stays active and paid until its next
+      renewal date and is counted in churned_subscriptions and
+      churned_renewals there (up to a month later on a monthly plan, up to a
+      year on an annual plan). Payment failures are not requests.
+    type: simple
+    label: Cancellation Requests
+    type_params:
+      measure:
+        name: cancellation_requests
         fill_nulls_with: 0
 
   - name: active_subscriptions
@@ -197,7 +235,9 @@ metrics:
         fill_nulls_with: 0
 
   - name: churned_mrr
-    description: MRR lost from cancellations (positive magnitude).
+    description: MRR lost from subscriptions that ended (positive magnitude), on
+      the day they ended. Group by churn_type to separate voluntary from
+      involuntary.
     type: simple
     label: Churned MRR
     type_params:
@@ -228,7 +268,7 @@ metrics:
         - name: new_subscriptions
 
   - name: churn_arpu
-    description: Average MRR lost per cancellation (churned MRR / churned subscriptions).
+    description: Average MRR lost per churned subscription (churned MRR / churned subscriptions).
     type: derived
     label: Churn ARPU
     type_params:
@@ -262,9 +302,11 @@ metrics:
         fill_nulls_with: 0
 
   - name: churned_renewals
-    description: Subscriptions up for renewal in the period that had cancelled during the
-      term and so did not renew. Counted on the renewal date the cancel
-      prevented, not on the day of the cancel (that is churned_subscriptions).
+    description: Subscriptions up for renewal in the period that did not renew -
+      the subscriber had asked to cancel during the term, or payment for the
+      next term failed. Counted on the renewal date. Equals
+      voluntary_churned_renewals + involuntary_churned_renewals. A subscription
+      ends on a renewal date, so on any day this equals churned_subscriptions.
     type: simple
     label: Churned Renewals
     type_params:
@@ -272,30 +314,106 @@ metrics:
         name: churned_renewals
         fill_nulls_with: 0
 
+  - name: voluntary_churned_renewals
+    description: Subscriptions up for renewal in the period that did not renew
+      because the subscriber had asked to cancel during the term.
+    type: simple
+    label: Voluntary Churned Renewals
+    type_params:
+      measure:
+        name: voluntary_churned_renewals
+        fill_nulls_with: 0
+
+  - name: involuntary_churned_renewals
+    description: Subscriptions up for renewal in the period that did not renew
+      because every payment attempt on the invoice for the next term failed.
+    type: simple
+    label: Involuntary Churned Renewals
+    type_params:
+      measure:
+        name: involuntary_churned_renewals
+        fill_nulls_with: 0
+
   - name: customer_churn_rate
     description: Renewal-based churn - of the subscriptions up for renewal in the period,
-      the share that had cancelled (churned_renewals /
-      subscriptions_up_for_renewal). The headline churn rate. A cancel counts
-      in the period of the renewal it prevented. Group by billing_period to
-      separate monthly from annual renewals.
+      the share that did not renew (churned_renewals /
+      subscriptions_up_for_renewal). The headline churn rate. Counts voluntary
+      churn (a cancel request during the term) and involuntary churn (payment
+      failed), both on the renewal date. Group by billing_period to separate
+      monthly from annual renewals. To split it by churn type use
+      voluntary_churn_rate and involuntary_churn_rate, which add up to it.
+      Grouping this metric by churn_type does not do that - it splits the
+      denominator as well, so every churned group reads 100%.
     type: ratio
     label: Customer Churn Rate (churned / up for renewal)
     type_params:
       numerator: churned_renewals
       denominator: subscriptions_up_for_renewal
 
-  - name: daily_churn_rate
-    description: Per-day churn - cancellations divided by subscription-days
-      (churned_subscriptions / subscription_day_count), the chance that an
-      active subscription cancels on a given day. On one day it is that day's
-      cancels over that day's active subscriptions. Over a week or a month it
-      is still a rate per day, not the share of customers lost in the period.
-      Cancels are counted on the day they happen, so this is the rate to use
-      for breakdowns and day-level analysis.
+  - name: voluntary_churn_rate
+    description: The voluntary part of customer_churn_rate - of the subscriptions
+      up for renewal in the period, the share that did not renew because the
+      subscriber had asked to cancel (voluntary_churned_renewals /
+      subscriptions_up_for_renewal).
     type: ratio
-    label: Daily Churn Rate (cancels / subscription-days)
+    label: Voluntary Churn Rate (voluntary churned / up for renewal)
+    type_params:
+      numerator: voluntary_churned_renewals
+      denominator: subscriptions_up_for_renewal
+
+  - name: involuntary_churn_rate
+    description: The involuntary part of customer_churn_rate - of the
+      subscriptions up for renewal in the period, the share that did not renew
+      because payment failed (involuntary_churned_renewals /
+      subscriptions_up_for_renewal).
+    type: ratio
+    label: Involuntary Churn Rate (involuntary churned / up for renewal)
+    type_params:
+      numerator: involuntary_churned_renewals
+      denominator: subscriptions_up_for_renewal
+
+  - name: daily_churn_rate
+    description: Per-day churn - subscriptions that ended divided by
+      subscription-days (churned_subscriptions / subscription_day_count), the
+      chance that an active subscription ends on a given day. On one day it is
+      that day's ends over that day's active subscriptions. Over a week or a
+      month it is still a rate per day, not the share of customers lost in
+      the period. A subscription ends on a renewal date, so this follows a
+      rise in cancel requests by up to a billing term. Equals
+      daily_voluntary_churn_rate + daily_involuntary_churn_rate.
+    type: ratio
+    label: Daily Churn Rate (churned / subscription-days)
     type_params:
       numerator: churned_subscriptions
+      denominator: subscription_day_count
+
+  - name: daily_voluntary_churn_rate
+    description: The voluntary part of daily_churn_rate
+      (voluntary_churned_subscriptions / subscription_day_count).
+    type: ratio
+    label: Daily Voluntary Churn Rate (voluntary churned / subscription-days)
+    type_params:
+      numerator: voluntary_churned_subscriptions
+      denominator: subscription_day_count
+
+  - name: daily_involuntary_churn_rate
+    description: The involuntary part of daily_churn_rate
+      (involuntary_churned_subscriptions / subscription_day_count).
+    type: ratio
+    label: Daily Involuntary Churn Rate (involuntary churned / subscription-days)
+    type_params:
+      numerator: involuntary_churned_subscriptions
+      denominator: subscription_day_count
+
+  - name: daily_cancellation_request_rate
+    description: Cancel requests per subscription-day (cancellation_requests /
+      subscription_day_count), the chance that an active subscriber asks to
+      cancel on a given day. A request rate, not a churn rate - the
+      subscription ends later, on its renewal date.
+    type: ratio
+    label: Daily Cancellation Request Rate (requests / subscription-days)
+    type_params:
+      numerator: cancellation_requests
       denominator: subscription_day_count
 
   # --- Product usage -------------------------------------------------------

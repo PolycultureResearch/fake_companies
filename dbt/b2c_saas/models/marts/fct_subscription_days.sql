@@ -5,7 +5,12 @@
 -- each event sets the resulting active plan, which holds until the next event.
 --   trial_convert / direct_convert / resurrect / upgrade / downgrade
 --                                        -> active on to_plan_id
+--   cancel_request                       -> still active on to_plan_id (the
+--                                           plan it was on: auto-renew is off,
+--                                           the paid term runs to its end)
 --   cancel / trial_expire / trial_start  -> inactive (no plan)
+-- A subscription is active up to the day before its cancel event, which is
+-- dated on the renewal date it ended on, not on the day of the request.
 -- These are the same events fct_mrr_movements prices, so the day-to-day change
 -- in MRR here equals net new MRR there (tests/assert_mrr_movements_telescope_to_mrr).
 -- Segments with an active plan are exploded across the time spine (bounded to
@@ -19,7 +24,9 @@ with events as (
         occurred_at,
         event_date,
         case
-            when event_type in ('trial_convert', 'direct_convert', 'resurrect', 'upgrade', 'downgrade')
+            when event_type in (
+                'trial_convert', 'direct_convert', 'resurrect', 'upgrade', 'downgrade', 'cancel_request'
+            )
                 then to_plan_id
             else null
         end as active_plan_id

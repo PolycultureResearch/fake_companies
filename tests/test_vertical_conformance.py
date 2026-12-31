@@ -196,7 +196,7 @@ def test_root_label_rules():
     assert retail.root_label("return_rate.jackets") == RootLabel(
         "returned_units", {"category": "jackets"}, "return_rate"
     )
-    assert REGISTRY["b2c_saas"].root_label("churn.pro").rate == "daily_churn_rate"
+    assert REGISTRY["b2c_saas"].root_label("churn.pro").rate == "daily_cancellation_request_rate"
     assert retail.root_label("spend.paid_social").rate is None
     # A mix shift keeps its root at the slice it entered by, and names the
     # ratio whose total it moves; a price change roots at that ratio's slice.

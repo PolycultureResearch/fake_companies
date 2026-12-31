@@ -1442,6 +1442,33 @@ date carries both metrics, plus `churned_renewals` and
 does move, with a lag of up to a billing term; `daily_churn_rate` is not
 added there because that would change the pinned bytes).
 
+**Cancel at period end, annual hazard, passive churn (2026-12-30).** The
+`churn.<plan>` drivers are now cancel-request hazards. A request
+(`cancel_request` event, `subscriptions.cancel_requested_at`) turns off
+auto-renew, and the subscription ends on its next renewal date (`cancel`
+event, `canceled_at`). Annual subscribers ask at
+`lifecycle.annual_churn_multiplier` (0.5) times the monthly hazard, with
+`annual_renewal_window_share` (0.7) of it in the `annual_renewal_window_days`
+(30) before the renewal. A renewal invoice fails every payment attempt with
+probability `lifecycle.dunning_failure_rate` (0.003), which ends the
+subscription on that renewal date (`cancel_reason = payment_failed`). New
+metrics: `cancellation_requests`, `daily_cancellation_request_rate`, and the
+voluntary and involuntary halves of `churned_subscriptions`,
+`churned_renewals`, `customer_churn_rate` and `daily_churn_rate`. A
+`churn.<plan>` anomaly now roots at `cancellation_requests`
+(`root_metric_rate` `daily_cancellation_request_rate`), and
+`cancellation_requests` is first in its `affected_metrics`. Every metric dated
+on the day a subscription ends lags the driver by up to a billing term, so
+the White Cube and reference numbers in this document for
+`professional_churn_spike` and `pro_churn_spike` (§9 and above: effect sizes,
+onsets, verdicts on `churned_subscriptions`, `churned_mrr`,
+`customer_churn_rate`, `active_subscriptions`, `mrr`) were measured with
+immediate cancels and have not been remeasured. The B2C golden hashes were
+regenerated: `app_db.subscriptions`, `app_db.subscription_events`,
+`billing.*`, `product.events` and `meta.ground_truth` change in all three
+configs, and `web.sessions` changes where a config has data-quality events
+(they share one `dq` stream, and the events table ahead of it changed size).
+
 **Billing on the calendar anniversary (2026-12-29).** `billing.invoices` used
 to be issued every 30 days (monthly plans) or 365 days (annual plans) from
 the paid start. An invoice is now issued on the calendar anniversary: the

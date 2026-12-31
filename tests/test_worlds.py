@@ -471,8 +471,8 @@ def test_weekly_average_from_the_series_sides(retail_set):
 def test_manifest_says_how_each_side_of_a_ratio_aggregates(tmp_path):
     """The manifest names each side of a ratio and how it aggregates. Both
     churn rates divide a count of events by a count of exposure, so each side
-    is a sum: churned renewals over renewals due, and cancels over
-    subscription-days."""
+    is a sum: churned renewals over renewals due, and churned subscriptions
+    over subscription-days."""
     manifest = build_world_set(
         REPO_ROOT / "configs" / "smoke_90d.yaml", tmp_path, seeds=[0], null=True, raw=False
     )
@@ -486,6 +486,7 @@ def test_manifest_says_how_each_side_of_a_ratio_aggregates(tmp_path):
     assert churn.input_time_aggregation == {"numerator": "sum", "denominator": "sum"}
     assert churn.dimensions == {
         "billing_period": "renewal__billing_period",
+        "churn_type": "renewal__churn_type",
         "plan": "renewal__plan",
     }
     daily = by_name["daily_churn_rate"]
