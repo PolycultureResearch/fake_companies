@@ -160,9 +160,8 @@ metrics:
     parents: [leads]
     expected_signs: { leads: positive }
     dimensions:
-      stage: stage_event__stage
-      industry: stage_event__industry
-      source: stage_event__source
+      industry: closed_deal__industry
+      source: closed_deal__source
 
   # Every exit from the open pipeline, won or lost. It is the outflow
   # open_deals' exit rate is derived from, as well as the win-rate base.
@@ -240,9 +239,10 @@ metrics:
   # (more deals are open to close) and the stock keeps rising for weeks
   # after. A lead drought shows on the inflow path with the exit rate flat.
   # Because the exits are measured, the identity keeps a residual: deals the
-  # stock gained or lost outside leads and closes (a CRM sync gap) land in
-  # `unexplained`, not in the exit rate. A close whose close date failed to
-  # load is not one of them: fct_deals takes it from the closing stage event.
+  # stock gained or lost outside leads and closes land in `unexplained`, not
+  # in the exit rate. A close whose close date failed to load is not one of
+  # them: fct_deals takes it from the closing stage event. A week of missing
+  # stage events is not one either: closed deals read the deal row.
   # Bookings down with the open pipeline up is a stall; both down is demand.
   - name: open_deals
     description: "Deals open at the end of the week"

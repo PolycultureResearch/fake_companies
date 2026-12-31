@@ -84,6 +84,49 @@ semantic_models:
         expr: cycle_days
 
   # ----------------------------------------------------------------------- #
+  # Closed deals (close grain, won and lost)
+  # ----------------------------------------------------------------------- #
+  # Read from the deal row, like won_deals, so deals won, deals lost and closed
+  # deals always add up and the win rate keeps one basis when stage events are
+  # missing. The stage-entry counts below still read the stage events.
+  - name: closed_deals
+    description: Closed deals, won and lost, bucketed by close date.
+    model: ref('fct_closed_deals')
+    defaults:
+      agg_time_dimension: closed_date
+    entities:
+      - name: closed_deal
+        type: primary
+        expr: deal_id
+      # Joins to the deals model, so these metrics group by deal__source,
+      # deal__industry, deal__size_tier, deal__region and deal__created_date.
+      - name: deal
+        type: foreign
+        expr: deal_id
+    dimensions:
+      - name: closed_date
+        type: time
+        type_params:
+          time_granularity: day
+      - name: outcome
+        type: categorical
+      - name: source
+        type: categorical
+      - name: industry
+        type: categorical
+      - name: size_tier
+        type: categorical
+    measures:
+      - name: deals_lost
+        description: Deals closed lost.
+        agg: sum
+        expr: case when outcome = 'closed_lost' then 1 else 0 end
+      - name: closed_deals
+        description: Deals closed either way (win-rate denominator).
+        agg: sum
+        expr: 1
+
+  # ----------------------------------------------------------------------- #
   # Stage events (funnel throughput)
   # ----------------------------------------------------------------------- #
   - name: stage_events
@@ -124,12 +167,8 @@ semantic_models:
         description: Deals entering the negotiation stage.
         agg: sum
         expr: case when stage = 'negotiation' then 1 else 0 end
-      - name: deals_lost
-        description: Deals closed lost.
-        agg: sum
-        expr: case when stage = 'closed_lost' then 1 else 0 end
-      - name: closed_deals
-        description: Deals closed either way (win-rate denominator).
+      - name: close_events
+        description: Closed-won and closed-lost stage events.
         agg: sum
         expr: case when stage in ('closed_won', 'closed_lost') then 1 else 0 end
 

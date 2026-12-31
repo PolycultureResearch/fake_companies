@@ -213,7 +213,17 @@ Since 2026-12-29 `fct_deals` takes a missing close date from the deal's
 closing stage event, so `deals_closed_at_nulls` no longer leaves deals open
 or drops won deals, and the identity closes under it. The numbers in this
 document for that fault were measured before the change.
-`stage_events_sync_gap` still breaks the identity.
+Since 2026-12-30 `deals_lost` and `closed_deals` read the deal row
+(`fct_closed_deals`) and no longer count stage events, so
+`stage_events_sync_gap` no longer breaks the identity either: it closes in
+every week of the demo world. The sync gap now shows only in the stage-entry
+counts (`qualified_deals`, `proposals_sent`, `negotiations`) and in
+`close_events`, a metric that keeps the old count of closing stage events.
+With `close_events` as the outflow the identity breaks under the sync gap
+exactly as it did before, so a tree that wants the identity-break example
+uses `close_events` there. The sync-gap
+numbers in this document were measured before that change and need a
+Breakdown run to replace.
 
 The realized **exit rate**, `closed_deals[t] / open_deals[t−1]` (the hazard
 of an exit-rate identity, S[t] = S[t−1]·(1 − h[t]) + leads[t]), is about
@@ -273,7 +283,8 @@ would be folded into the exit rate. That residual is the data-quality
 signal: the identity closes exactly in every clean and every rate-anomaly
 world, and breaks only under `deals_closed_at_nulls` and
 `stage_events_sync_gap` (below; since 2026-12-29 only under the sync gap,
-because the dbt project repairs a missing close date from the stage event).
+because the dbt project repairs a missing close date from the stage event;
+since 2026-12-30 under neither, because closed deals read the deal row).
 
 *What the identity buys.* The old regression asked a level-on-level edge to
 describe an integral: its trend absorbed the carry-over, the stall's onset
@@ -351,7 +362,10 @@ both faults' weeks at load: the sync gap one week at 31%, the null
 `closed_at` two weeks at 6.2% and 5.9%. (Measured before 2026-12-29. The
 dbt project now takes a null `closed_at` from the closing stage event, so
 `deals_closed_at_nulls` moves no metric and has no weeks to name. It is
-still visible in the raw table, as a null rate on `crm.deals.closed_at`.)
+still visible in the raw table, as a null rate on `crm.deals.closed_at`.
+Since 2026-12-30 closed deals read the deal row, so the sync gap has no
+identity-break week to name either. It shows as a one-week dip in the
+stage-entry counts and as a row-count drop on `crm.deal_stage_events`.)
 
 ## Bristlecone (cpg_wholesale)
 
